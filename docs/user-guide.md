@@ -4,16 +4,16 @@ This guide covers the day-to-day workflow for AI Commit All. For the behavioral 
 
 ## Before You Start
 
-Use AI Commit All in a Git project opened in a JetBrains IDE on the `2026.2` IntelliJ Platform line.
+Use AI Commit All in a Git project opened in a JetBrains IDE with IntelliJ Platform build 262 or later.
 
 Required setup:
 
 - Install the plugin from a local build ZIP.
-- Install, enable, and sign in to JetBrains AI Assistant.
+- For generation, configure an agent in Air or sign in to JetBrains AI Assistant or GitHub Copilot.
 - Use the non-modal Commit tool window.
 - Open a Git working copy. Other VCS integrations are not supported.
 
-If JetBrains AI Assistant is missing or disabled, the IDE refuses to load AI Commit All because the AI Assistant dependency is required.
+In Settings | Tools | AI Commit All, leave the provider on Automatic to prefer Air, then JetBrains AI Assistant, then GitHub Copilot. Select a provider explicitly to always use that provider. In the free IntelliJ IDEA feature set, choose Copilot or use Automatic with both JetBrains providers disabled. Air uses the agent configured in its own Commit Message Agent Settings.
 
 ## Commit Tool Window Control
 
@@ -33,8 +33,8 @@ Short running-state animation:
 
 ![AI Commit All control running animation](assets/user-guide/ai-commit-all-control-running.gif)
 
-The running section shows where the workflow is now: `AI` while JetBrains AI
-Assistant generates the message, `Commit` while the IDE commit workflow runs,
+The running section shows where the workflow is now: `AI` while the selected provider
+generates the message, `Commit` while the IDE commit workflow runs,
 and `Push` while the push step is in progress. The control is disabled until
 the current run finishes.
 
@@ -56,21 +56,21 @@ Ignored files are excluded. Multi-root Git projects are handled per Git root, so
 
 ## AI
 
-Use `AI` when you want JetBrains AI Assistant to write a commit message but you do not want the plugin to commit.
+Use `AI` when you want to generate a commit message for review.
 
 What happens:
 
 1. The plugin collects every eligible non-ignored Git path.
 2. If the Git staging-area workflow is active, the plugin stages the eligible paths first.
 3. The plugin applies the clear-message setting, then captures the current commit message as a snapshot.
-4. JetBrains AI Assistant generates a commit message.
+4. The selected provider generates a commit message.
 5. The workflow stops after the message is generated.
 
 No commit or push is attempted by the `AI` section.
 
-The workflow treats AI generation as unsuccessful when generation times out, the result is empty, AI Assistant cannot be invoked after a bounded retry, or you edit the commit message while generation is running. It also stops when completion cannot be observed reliably after the bounded observation window.
+The workflow treats AI generation as unsuccessful when generation times out, the result is empty, the provider cannot be invoked after a bounded retry, or you edit the commit message while generation is running. It also stops when completion cannot be observed reliably after the bounded observation window.
 
-With the default clear-message setting, the snapshot starts empty and AI Assistant must produce a non-empty message. When you disable clearing, you can intentionally ask AI Assistant to revise existing text. If AI Assistant runs to reliable completion and leaves that non-empty prefilled message unchanged, the workflow may continue; unchanged empty text, missing completion evidence, and user edits still stop the workflow.
+With the default clear-message setting, generation starts with an empty field. If you disable clearing, the selected provider can revise your draft. Automatic Commit and Push require evidence that this request completed and produced the visible message. If the provider cannot distinguish success from a canceled or failed request, review the draft and commit manually. This applies to the JetBrains AI Assistant actions inspected on platform builds 262 and 263.
 
 ## Commit
 
@@ -112,7 +112,7 @@ Practical effects:
 - Ignored files remain excluded.
 - If the IDE reports no eligible changes and no outgoing commits, `AI` and `Commit` are disabled and `Push` is disabled unless outgoing commits are available.
 
-When the IDE's Git staging-area commit workflow is active, AI Commit All stages every eligible non-ignored path before invoking JetBrains AI Assistant. This keeps the generated commit message aligned with the content that the IDE commit workflow will commit.
+When the IDE's Git staging-area commit workflow is active, AI Commit All stages every eligible non-ignored path before invoking the selected provider. This keeps the generated commit message aligned with the content that the IDE commit workflow will commit.
 
 Already staged paths remain staged when additional eligible unstaged paths are added. If IntelliJ is still refreshing or mutating VCS state, such as during a branch switch, update, commit, push, staging, rollback, merge, or rebase, the plugin briefly rechecks that state before changing staged files. If the state is still busy or frozen after that bounded wait, the workflow stops before changing staged files. Wait for the IDE operation to finish, then try again.
 
@@ -135,9 +135,10 @@ Open `Settings | Tools | AI Commit All`.
 
 | Setting                                             | Default    | Effect                                                                                                                                                                                  |
 |-----------------------------------------------------|------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Commit-message provider | Automatic | Select Air, JetBrains AI Assistant, or GitHub Copilot explicitly to pin future generations to it. |
 | AI generation timeout                               | `30000` ms | Maximum wait before the workflow stops with an AI timeout.                                                                                                                              |
 | Completion check interval                           | `500` ms   | Polling interval used while waiting for AI generation to finish.                                                                                                                        |
-| Clear commit message before AI generation           | enabled    | Clears stale message text before invoking JetBrains AI Assistant, so the captured snapshot starts empty. Disable only when you intentionally want AI Assistant to revise existing text; after reliable completion, AI Assistant may leave a non-empty prefilled message unchanged. |
+| Clear commit message before AI generation           | enabled    | Clears stale message text before invoking the selected provider, so the captured snapshot starts empty. Disable to let the provider revise a prefilled draft. |
 | Use AI Commit All for IDE commit and push shortcuts | enabled    | Routes the IDE commit and push shortcuts to the plugin when the workflow is available.                                                                                                  |
 
 Both timing values must be positive. Setting changes apply to later workflow runs; shortcut takeover changes apply to later shortcut activations without requiring an IDE restart.
@@ -161,8 +162,8 @@ The plugin does not add its own confirmation dialog for the safe immediate-push 
 ## Limitations
 
 - Git is the only supported VCS.
-- JetBrains AI Assistant is required; there is no non-AI fallback message generator.
-- Marketplace availability awaits JetBrains approval. Until then, install the stable ZIP from the [v0.1.0 GitHub release](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0) using the IDE's **Install Plugin from Disk** action.
+- With no available provider, use the standard IDE Commit and Push actions and shortcuts.
+- The stable 0.1.0 ZIP requires JetBrains AI Assistant. Install it from the [v0.1.0 GitHub release](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0) using the IDE's **Install Plugin from Disk** action.
 - Safe immediate push is intentionally conservative.
 - The screenshots and animation in this guide are generated from the runtime Swing control rendering; full manual visual review across supported IDE products is still tracked as validation work.
 - Shortcut names outside the predefined JetBrains keymaps are keymap-specific unless confirmed in the active IDE.

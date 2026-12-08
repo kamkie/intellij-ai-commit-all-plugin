@@ -29,7 +29,7 @@ it does not repeat the troubleshooting FAQ.
 - PyCharm 2026.2 is published and its local verifier and UI lanes pass. Its
   required lane remains part of the full release-readiness matrix.
 - Current VCS scope: Git only, including multiple Git roots.
-- JetBrains AI Assistant is declared as a required plugin dependency.
+- Version 0.1.0 requires JetBrains AI Assistant. The development version supports Air, JetBrains AI Assistant, and GitHub Copilot as optional providers, including Copilot in free IntelliJ IDEA.
 - Release validation checklist execution remains required before release-readiness claims for
   final control rendering, staging-area modes, shortcut takeover, AI Assistant
   unavailable states, and full commit/push UI behavior.
@@ -59,7 +59,7 @@ Support covers repository-local validation and plugin behavior for:
 - Changelist-backed commit workflows and the Git staging-area commit workflow.
 - Modified, added, deleted, moved or renamed, unversioned, and resolved-conflict
   paths exposed by IntelliJ VCS APIs.
-- JetBrains AI Assistant commit-message generation invoked through the IntelliJ
+- Provider commit-message generation invoked through the IntelliJ
   action system.
 - The `AI`, `Commit`, and `Push` sections of the Commit tool window control.
 - Default IDE commit and push shortcut takeover, plus the settings opt-out.
@@ -90,7 +90,7 @@ Include as much of this context as applies:
 - Plugin version, release tag, or commit SHA.
 - Operating system.
 - Whether Git staging area is enabled.
-- Whether JetBrains AI Assistant is installed, enabled, and signed in.
+- The selected provider, provider version, and whether its native Commit action works.
 - Exact steps to reproduce.
 - Expected and actual behavior.
 - Relevant logs or screenshots with secrets removed.

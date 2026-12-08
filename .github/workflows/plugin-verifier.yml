@@ -19,6 +19,7 @@ jobs:
       matrix:
         ide:
           - IU-2026.2
+          - IU-2026.3.1
           - PY-2026.2
           - WS-2026.2
     steps:

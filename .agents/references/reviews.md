@@ -24,7 +24,7 @@ Review in this order:
 - Does it reuse or forward platform-owned errors instead of replacing them with plugin-specific wording?
 - Does it avoid adding plugin-specific confirmation prompts unless a concrete uncovered risk was documented?
 - Does it fail closed when AI Assistant is unavailable, not signed in, or times out?
-- Does plugin metadata require JetBrains AI Assistant so missing or disabled AI Assistant fails at installation/loading time?
+- Does the plugin load when any provider is missing or disabled, including Copilot-only in free IDEA?
 - Does it avoid compile-time dependencies on non-public AI Assistant APIs unless explicitly approved?
 - Does it behave predictably with Git staging area enabled and disabled?
 - Does it preserve support for changes spread across multiple changelists?

@@ -6,25 +6,17 @@ support scope, reporting expectations, and privacy guidance, see
 
 ## FAQ
 
-### What if JetBrains AI Assistant is missing or disabled?
+### Which provider can I use without JetBrains AI Assistant?
 
-AI Commit All requires JetBrains AI Assistant. If AI Assistant is missing or
-disabled, the IDE refuses to load this plugin through the required plugin
-dependency instead of falling back to a non-AI commit message.
+On the development version, use bundled Air in IDEA 2026.3, or use GitHub Copilot in free IntelliJ IDEA. Each provider needs a working native commit-message action. Open the Commit tool window, select changes, and try the provider's own Generate Commit Message action. In Air, the chevron beside that action configures the agent. For Copilot, check the plugin is enabled and signed in.
 
-Check these first:
+Under Settings | Tools | AI Commit All, Automatic prefers Air, then JetBrains AI Assistant, then Copilot. An explicit selection keeps using that provider. When no generator is available, use the IDE's standard Commit and Push actions and shortcuts.
 
-- Open `Settings | Plugins` and confirm JetBrains AI Assistant is installed and
-  enabled.
-- Sign in to AI Assistant if the IDE asks for account access.
-- Restart the IDE after enabling AI Assistant or installing AI Commit All from
-  disk.
-- If the plugin still does not load, open the IDE log and look for plugin
-  dependency or `com.intellij.ml.llm` messages.
+The published 0.1.0 version still requires an enabled AI Assistant build compatible with the IDE. Build the development version for Air-only or Copilot-only installations.
 
-AI Assistant account, licensing, service availability, and model quality issues
-belong to JetBrains AI Assistant support unless AI Commit All loaded correctly
-and the failure is specific to the `AI`, `Commit`, or `Push` workflow.
+### Why did a generated draft appear without a commit?
+
+The action may leave text in the field after a canceled or failed generation. AI Commit All continues only when it can verify completion for the selected provider. With JetBrains AI Assistant builds 262.8665.344 and 263.8311.190, the native action can retain a partial draft on a handled network failure. Review the draft and use the native Commit action, or select Air or Copilot for automatic Commit and Push.
 
 ### What happens when AI generation times out?
 
@@ -38,7 +30,7 @@ AI Assistant did not finish generating a commit message before the configured ti
 
 Try these steps:
 
-- Confirm AI Assistant can generate a commit message from the standard IDE
+- Confirm the selected provider can generate a commit message from the standard IDE
   commit workflow.
 - Open `Settings | Tools | AI Commit All` and increase `AI generation timeout
   (ms)` if generation normally takes longer in your IDE or repository.
@@ -145,7 +137,7 @@ Include enough detail for someone else to reproduce the problem:
 - IDE product name and build number.
 - AI Commit All version, release tag, or commit SHA.
 - Operating system.
-- Whether JetBrains AI Assistant is installed, enabled, and signed in.
+- The selected provider and whether its native commit-message action succeeds.
 - Whether the Git staging area is enabled.
 - Whether the project has one Git root or multiple Git roots.
 - Which section was used: `AI`, `Commit`, `Push`, or a shortcut.

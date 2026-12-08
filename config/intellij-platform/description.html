@@ -1,4 +1,4 @@
-<p><strong>AI Commit All</strong> (<code>pl.devopssolutions.aicommitall</code>) is an IntelliJ Platform plugin that adds an <code>AI | Commit | Push</code> control to the Commit tool window. It uses JetBrains AI Assistant to draft the commit message, then can commit or commit-and-push eligible Git changes.</p>
+<p><strong>AI Commit All</strong> (<code>pl.devopssolutions.aicommitall</code>) is an IntelliJ Platform plugin that adds an <code>AI | Commit | Push</code> control to the Commit tool window. It generates commit messages with JetBrains Air, JetBrains AI Assistant, or GitHub Copilot and can commit or push all eligible Git changes.</p>
 <h3>Feature Summary</h3>
 <ul>
     <li><strong>AI</strong>: Generate a commit message without committing.</li>
@@ -7,13 +7,13 @@
 </ul>
 <h3>Requirements</h3>
 <ul>
-    <li>A JetBrains IDE on the <code>2026.2</code> IntelliJ Platform line with the non-modal Commit tool window.</li>
+    <li>A JetBrains IDE on IntelliJ Platform build 262 or later with the non-modal Commit tool window.</li>
     <li>Git as the active VCS.</li>
-    <li>JetBrains AI Assistant installed, enabled, and signed in.</li>
+    <li>An available commit-message provider for generation.</li>
 </ul>
-<p>If AI Assistant is missing or disabled, the IDE refuses to load the plugin through the required dependency.</p>
+<p>Automatic selection prefers bundled Air in IDEA 2026.3, followed by JetBrains AI Assistant and GitHub Copilot. In free IntelliJ IDEA, Copilot can generate messages with both JetBrains providers disabled.</p>
 <h3>Real-Time Progress</h3>
-<p>The running section shows where the workflow is now: <code>AI</code> while JetBrains AI Assistant generates the message, <code>Commit</code> while the IDE commit workflow runs, and <code>Push</code> while the push step is in progress. The control is disabled until the current run finishes.</p>
+<p>The running section shows where the workflow is now: <code>AI</code> while the selected provider generates the message, <code>Commit</code> while the IDE commit workflow runs, and <code>Push</code> while the push step is in progress. The control is disabled until the current run finishes.</p>
 <h3>Screenshots And Animation</h3>
 <p>Marketplace workflow GIF and PNG media: <a href="https://github.com/kamkie/intellij-ai-commit-all-plugin/tree/main/docs/assets/marketplace">https://github.com/kamkie/intellij-ai-commit-all-plugin/tree/main/docs/assets/marketplace</a></p>
 <p>Reviewed exact control renderings: <a href="https://github.com/kamkie/intellij-ai-commit-all-plugin/tree/main/docs/assets/user-guide">https://github.com/kamkie/intellij-ai-commit-all-plugin/tree/main/docs/assets/user-guide</a></p>

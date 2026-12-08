@@ -23,8 +23,7 @@ Create or update a dated report before running the manual checklist. Record:
 - Source ref, release tag, or commit SHA.
 - Operating system and Java runtime if relevant.
 - IDE product names, product codes, build numbers, and install locations.
-- JetBrains AI Assistant state: installed, enabled, signed in, signed out, or
-  intentionally disabled.
+- Selected provider, installed versions, and native action availability. Exercise Air in IDEA 2026.3.1 with AI Assistant and Copilot disabled, and Copilot in free IDEA with both JetBrains providers disabled. Include provider cancellation with a prefilled draft.
 - Git fixture path, repository layout, branch and upstream state, and whether
   Git staging area is enabled.
 - Temporary local bare remote path for push validation.

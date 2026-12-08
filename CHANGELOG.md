@@ -10,6 +10,10 @@ This changelog records plugin source and runtime behavior changes, public plugin
 
 ## [Unreleased]
 
+### Changed
+
+- Prefer bundled JetBrains Air for commit messages in IntelliJ IDEA 2026.3. JetBrains AI Assistant and GitHub Copilot are optional, and the provider can be selected in settings.
+
 ## [v0.1.0] - 2026-10-05
 
 ### Added

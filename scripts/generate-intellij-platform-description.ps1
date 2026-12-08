@@ -105,9 +105,7 @@ $userGuideText = Get-TextFile $userGuidePath
 $licenseText = Get-TextFile $licensePath
 
 Assert-SourceContains $readmeText 'README.md' 'AI \| Commit \| Push' 'three-section Commit tool window control'
-Assert-SourceContains $userGuideText 'docs/user-guide.md' 'JetBrains AI Assistant is required; there is no non-AI fallback message generator\.' 'JetBrains AI Assistant is required'
 Assert-SourceContains $userGuideText 'docs/user-guide.md' 'Git is the only supported VCS\.' 'Git is the only supported VCS'
-Assert-SourceContains $userGuideText 'docs/user-guide.md' 'If JetBrains AI Assistant is missing or disabled, the IDE refuses to load AI Commit All because the AI Assistant dependency is required\.' 'AI Assistant dependency prevents loading when missing or disabled'
 Assert-SourceContains $userGuideText 'docs/user-guide.md' 'assets/user-guide/ai-commit-all-control-light\.png' 'light control screenshot'
 Assert-SourceContains $userGuideText 'docs/user-guide.md' 'assets/user-guide/ai-commit-all-control-dark\.png' 'dark control screenshot'
 Assert-SourceContains $userGuideText 'docs/user-guide.md' 'assets/user-guide/ai-commit-all-control-running\.gif' 'running control animation'
@@ -117,15 +115,15 @@ Assert-SourceContains $licenseText 'LICENSE' 'Apache License\s+Version 2\.0' 'Ap
 
 $summary = Get-Paragraph `
     -Text $readmeText `
-    -Pattern '\*\*AI Commit All\*\* \(`pl\.devopssolutions\.aicommitall`\) is an IntelliJ Platform plugin that adds an `AI \| Commit \| Push` control to the Commit tool window\. It uses JetBrains AI Assistant to draft the commit message, then can commit or commit-and-push eligible Git changes\.'
+    -Pattern '\*\*AI Commit All\*\* \(`pl\.devopssolutions\.aicommitall`\) is an IntelliJ Platform plugin that adds an `AI \| Commit \| Push` control to the Commit tool window\. [^\r\n]+\.'
 $requirements = Get-RequirementItems $readmeText
 $features = Get-FeatureItems $readmeText
 $dependencyNote = Get-Paragraph `
     -Text $readmeText `
-    -Pattern 'If AI Assistant is missing or disabled, the IDE refuses to load the plugin through the required dependency\.'
+    -Pattern 'Automatic selection prefers bundled Air[^\r\n]+'
 $realTimeProgress = Get-Paragraph `
     -Text $userGuideText `
-    -Pattern 'The running section shows where the workflow is now: `AI` while JetBrains AI\s+Assistant generates the message, `Commit` while the IDE commit workflow runs,\s+and `Push` while the push step is in progress\. The control is disabled until\s+the current run finishes\.'
+    -Pattern 'The running section shows where the workflow is now: `AI` while the selected provider\s+generates the message, `Commit` while the IDE commit workflow runs,\s+and `Push` while the push step is in progress\. The control is disabled until\s+the current run finishes\.'
 
 $lines = New-Object System.Collections.Generic.List[string]
 $lines.Add("<p>$(Convert-InlineMarkdownToHtml $summary)</p>") | Out-Null
