@@ -163,7 +163,9 @@ internal class AiGenerationCompletionObserver(
 
             AiGenerationRunningState.NotRunning -> {
                 observation.unavailableSignalStartedAtMillis = null
-                if (shouldCompleteAfterStoppedSignal(
+                val unchanged = currentMessage == snapshot.originalMessage
+                val sameTextWrite = unchanged && userEditSignal.hasConfirmedSuccessWrite()
+                if (sameTextWrite || shouldCompleteAfterStoppedSignal(
                         observedRunning = observation.observedRunning,
                         currentMessage = currentMessage,
                         snapshot = snapshot,
@@ -171,7 +173,7 @@ internal class AiGenerationCompletionObserver(
                         options = options,
                     )
                 ) {
-                    completionResult(snapshot = snapshot, currentMessage = currentMessage)
+                    completionResult(snapshot, currentMessage, sameTextWrite)
                 } else {
                     observation.stoppedWithUnusableMessageAtMillis = stoppedWithUnusableMessageAtMillisAfter(
                         observedRunning = observation.observedRunning,
@@ -252,8 +254,15 @@ internal class AiGenerationCompletionObserver(
     private fun completionResult(
         snapshot: AiCommitMessageSnapshot,
         currentMessage: String,
+        sameTextWrite: Boolean,
     ): AiGenerationCompletionResult = when {
         currentMessage.isBlank() -> AiGenerationCompletionResult.EmptyMessage
+
+        sameTextWrite -> AiGenerationCompletionResult.Completed(
+            snapshot.originalMessage,
+            currentMessage,
+            AiGenerationCompletionEvidence.ProviderWroteIdenticalMessage,
+        )
 
         currentMessage == snapshot.originalMessage -> AiGenerationCompletionResult.UnchangedMessage(currentMessage)
 
@@ -401,6 +410,7 @@ internal class GeneratedMessageChangedException : IllegalStateException("Commit 
 
 internal enum class AiGenerationCompletionEvidence {
     ActionNoLongerRunningAndMessageChanged,
+    ProviderWroteIdenticalMessage,
 }
 
 internal fun interface AiCommitMessageReader {
@@ -474,6 +484,7 @@ internal enum class AiGenerationRunningState {
 
 internal fun interface AiGenerationUserEditSignal {
     fun isUserEdited(): Boolean
+    fun hasConfirmedSuccessWrite(): Boolean = false
 
     companion object {
         val NotEdited: AiGenerationUserEditSignal = AiGenerationUserEditSignal { false }

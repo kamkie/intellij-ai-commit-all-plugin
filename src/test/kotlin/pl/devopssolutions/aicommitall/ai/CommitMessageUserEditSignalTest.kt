@@ -36,6 +36,23 @@ import kotlin.test.assertTrue
 
 internal class CommitMessageUserEditSignalTest {
     @Test
+    fun `only the latest authenticated native write can confirm identical output`() {
+        val document = TestDocument("draft")
+        var fromSuccess = true
+        val signal = DocumentCommitMessageUserEditSignal(
+            document = document,
+            detector = CommitMessageUserEditDetector { false },
+            confirmsSuccessWrite = { fromSuccess },
+        )
+        document.replaceString(0, document.textLength, "generated")
+        assertTrue(signal.hasConfirmedSuccessWrite())
+        fromSuccess = false
+        document.replaceString(0, document.textLength, "restored")
+        assertFalse(signal.hasConfirmedSuccessWrite())
+        signal.close()
+    }
+
+    @Test
     fun `marks document change as user edit when current event comes from commit message editor`() {
         val editor = JTextArea()
         val document = TestDocument("old")

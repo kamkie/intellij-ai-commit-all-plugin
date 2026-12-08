@@ -17,6 +17,7 @@ package pl.devopssolutions.aicommitall.ai
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 internal class ProviderCompletionEvidenceTest {
     @Test
@@ -30,4 +31,19 @@ internal class ProviderCompletionEvidenceTest {
         assertEquals(AiGenerationCompletionResult.NoCompletionSignal("draft"), result)
     }
 
+    @Test
+    fun `successful provider write can independently confirm an identical final draft`() {
+        val edits = object : AiGenerationUserEditSignal {
+            override fun isUserEdited() = false
+            override fun hasConfirmedSuccessWrite() = true
+        }
+        val result = AiGenerationCompletionObserver().awaitCompletion(
+            snapshot = AiCommitMessageSnapshot("same"),
+            messageReader = AiCommitMessageReader { "same" },
+            runningSignal = AiGenerationRunningSignal { AiGenerationRunningState.NotRunning },
+            userEditSignal = edits,
+        )
+        val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
+        assertEquals(AiGenerationCompletionEvidence.ProviderWroteIdenticalMessage, completed.evidence)
+    }
 }

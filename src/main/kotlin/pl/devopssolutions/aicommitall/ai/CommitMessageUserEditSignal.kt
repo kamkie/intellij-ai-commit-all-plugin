@@ -49,11 +49,23 @@ internal object CommitMessageUserEditSignalFactory {
             editorInput
         } else {
             CommitMessageUserEditDetector {
-                editorInput.isUserEditEventInProgress() || !ownsRequest() || !isProviderWrite(providerAction)
+                editorInput.isUserEditEventInProgress() || !isProviderWrite(providerAction) || !ownsRequest()
             }
         }
-        return DocumentCommitMessageUserEditSignal(document, detector)
+        return DocumentCommitMessageUserEditSignal(document, detector) {
+            providerAction?.name == COPILOT_ACTION_CLASS && isCopilotSuccessWrite(Thread.currentThread().stackTrace)
+        }
     }
+
+    private fun isCopilotSuccessWrite(frames: Array<StackTraceElement>): Boolean {
+        val inSuccess = frames.any { it.className == COPILOT_SUCCESS_CALLBACK && it.methodName == "invokeSuspend" }
+        val setsDraft = frames.any { it.className == COMMIT_MESSAGE_CLASS && it.methodName == "setCommitMessage" }
+        return inSuccess && setsDraft
+    }
+
+    private const val COMMIT_MESSAGE_CLASS = "com.intellij.openapi.vcs.ui.CommitMessage"
+    private const val COPILOT_ACTION_CLASS = "com.github.copilot.git.GitCommitGenerateAction"
+    private const val COPILOT_SUCCESS_CALLBACK = COPILOT_ACTION_CLASS + "\$actionPerformed\$job\$1\$1"
 
     private fun isProviderWrite(action: Class<*>): Boolean = Thread.currentThread().stackTrace.any { frame ->
         val actionWrite = frame.className == action.name || frame.className.startsWith(action.name + "$")
@@ -87,7 +99,9 @@ internal interface ActiveCommitMessageUserEditSignal :
 internal class DocumentCommitMessageUserEditSignal(
     private val document: Document,
     private val detector: CommitMessageUserEditDetector,
+    private val confirmsSuccessWrite: () -> Boolean = { false },
 ) : ActiveCommitMessageUserEditSignal {
+    private val successWrite = AtomicBoolean(false)
     private val edited = AtomicBoolean(false)
     private val disposable = Disposer.newDisposable("AI Commit All commit message user edit signal")
     private val closed = AtomicBoolean(false)
@@ -96,6 +110,8 @@ internal class DocumentCommitMessageUserEditSignal(
         override fun documentChanged(event: DocumentEvent) {
             if (detector.isUserEditEventInProgress()) {
                 edited.set(true)
+            } else {
+                successWrite.set(confirmsSuccessWrite())
             }
         }
     }
@@ -105,6 +121,7 @@ internal class DocumentCommitMessageUserEditSignal(
     }
 
     override fun isUserEdited(): Boolean = edited.get()
+    override fun hasConfirmedSuccessWrite(): Boolean = successWrite.get()
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
