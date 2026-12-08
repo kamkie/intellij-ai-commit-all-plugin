@@ -16,12 +16,16 @@
 package pl.devopssolutions.aicommitall.actions
 
 import com.intellij.openapi.actionSystem.ActionGroup
+import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionPopupMenu
 import com.intellij.openapi.actionSystem.ActionToolbar
+import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.actionSystem.KeyboardShortcut
+import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.actionSystem.TimerListener
 import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.util.ActionCallback
@@ -33,6 +37,30 @@ import kotlin.test.assertFalse
 import kotlin.test.assertSame
 
 internal class AiCommitAllCommitToolbarCustomizerTest {
+    @Test
+    fun `registered but unavailable provider leaves the native action visible for this project`() {
+        val native = TestAction()
+        val manager = TestActionManager(mapOf(IDE_COMMIT_AND_PUSH_ACTION_ID to native))
+        var usable = false
+        val fallback = NativeCommitAndPushFallback(native) { usable }
+        fun event() = AnActionEvent(
+            DataContext.EMPTY_CONTEXT,
+            Presentation(),
+            ActionPlaces.CHANGES_VIEW_TOOLBAR,
+            ActionUiKind.NONE,
+            null,
+            0,
+            manager,
+        )
+        val signedOut = event()
+        fallback.update(signedOut)
+        kotlin.test.assertTrue(signedOut.presentation.isEnabledAndVisible)
+        usable = true
+        val signedIn = event()
+        fallback.update(signedIn)
+        assertFalse(signedIn.presentation.isVisible)
+    }
+
     @Test
     fun `customizer removes standard commit and push action from primary commit toolbar group`() {
         val commitAndPushAction = TestAction()
@@ -46,7 +74,7 @@ internal class AiCommitAllCommitToolbarCustomizerTest {
             ),
         )
 
-        AiCommitAllCommitToolbarCustomizer.removeStandardCommitAndPushAction(actionManager)
+        AiCommitAllCommitToolbarCustomizer.replaceNativeAction(actionManager, group)
 
         val children = group.getChildren(actionManager).toList()
         assertFalse(commitAndPushAction in children)
@@ -69,7 +97,7 @@ internal class AiCommitAllCommitToolbarCustomizerTest {
             extraIds = mapOf(groupedCommitAndPushAction to IDE_COMMIT_AND_PUSH_ACTION_ID),
         )
 
-        AiCommitAllCommitToolbarCustomizer.removeStandardCommitAndPushAction(actionManager)
+        AiCommitAllCommitToolbarCustomizer.replaceNativeAction(actionManager, group)
 
         val children = group.getChildren(actionManager).toList()
         assertFalse(groupedCommitAndPushAction in children)

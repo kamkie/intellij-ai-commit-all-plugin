@@ -16,6 +16,8 @@
 package pl.devopssolutions.aicommitall.workflow
 
 import com.intellij.vcs.commit.CommitWorkflowHandler
+import pl.devopssolutions.aicommitall.ai.ActiveCommitMessageUserEditSignal
+import pl.devopssolutions.aicommitall.ai.GeneratedMessageGuard
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -26,6 +28,28 @@ import kotlin.test.assertTrue
 
 internal class CommitWorkflowExecutionServiceTest {
     private val gitCommitAndPushExecutorId = "Git.Commit.And.Push.Executor"
+
+    @Test
+    fun `a queued edit after generation prevents the native commit even when the readiness gate opens`() {
+        val scheduler = CapturingScheduler()
+        val gate = CapturingDefaultCommitExecutionGate()
+        val service = CommitWorkflowExecutionService(scheduler = scheduler, defaultCommitExecutionGate = gate)
+        val handler = CapturingCommitWorkflowHandler()
+        var visibleMessage = "generated"
+        val proof = GeneratedMessageGuard(
+            { visibleMessage },
+            visibleMessage,
+            ActiveCommitMessageUserEditSignal.NotEdited,
+        )
+        val started = service.executeCommit(handler, proof).asStarted()
+
+        scheduler.runScheduledActions()
+        visibleMessage = "user replacement"
+        gate.runReadyActions()
+
+        assertEquals(0, handler.executorCallCount)
+        assertTrue(started.completion.isCompletedExceptionally)
+    }
 
     @Test
     fun `reports whether default commit executor can be called`() {

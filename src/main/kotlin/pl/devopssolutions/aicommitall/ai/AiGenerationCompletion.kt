@@ -46,18 +46,24 @@ internal class AiGenerationCompletionService {
         options: AiGenerationCompletionOptions = AiCommitAllSettings.getInstance().completionOptions(),
     ): CompletableFuture<AiGenerationCompletionResult> = CompletableFuture.supplyAsync(
         {
-            invocation.edits.use {
-                observer.awaitCompletion(
-                    snapshot = invocation.snapshot,
-                    messageReader = CommitMessageUiReader(commitMessageUi),
-                    runningSignal = invocation.runningSignal,
-                    userEditSignal = it,
-                    options = options,
-                )
+            val result = observer.awaitCompletion(
+                snapshot = invocation.snapshot,
+                messageReader = CommitMessageUiReader(commitMessageUi),
+                runningSignal = invocation.runningSignal,
+                userEditSignal = invocation.edits,
+                options = options,
+            )
+            if (result is AiGenerationCompletionResult.Completed) {
+                val guard = GeneratedMessageGuard({ commitMessageUi.text }, result.generatedMessage, invocation.edits)
+                result.copy(guard = guard)
+            } else {
+                result
             }
         },
         JobScheduler.getScheduler(),
-    )
+    ).whenComplete { result, _ ->
+        if (result !is AiGenerationCompletionResult.Completed) invocation.edits.close()
+    }
 
     companion object {
         fun getInstance(project: Project): AiGenerationCompletionService = project.service()
@@ -358,6 +364,7 @@ internal sealed interface AiGenerationCompletionResult {
         val originalMessage: String,
         val generatedMessage: String,
         val evidence: AiGenerationCompletionEvidence,
+        val guard: GeneratedMessageGuard? = null,
     ) : AiGenerationCompletionResult
 
     data class Timeout(
@@ -373,6 +380,21 @@ internal sealed interface AiGenerationCompletionResult {
 
     data class UserEditedMessage(val latestMessage: String) : AiGenerationCompletionResult
 }
+
+/** Lives through deferred native executor readiness. Check on the same EDT turn as executor dispatch. */
+internal class GeneratedMessageGuard(
+    private val readMessage: () -> String,
+    private val message: String,
+    private val edits: ActiveCommitMessageUserEditSignal,
+) : AutoCloseable {
+    fun checkCurrent() {
+        if (edits.isUserEdited() || readMessage() != message) throw GeneratedMessageChangedException()
+    }
+
+    override fun close(): Unit = edits.close()
+}
+
+internal class GeneratedMessageChangedException : IllegalStateException("Commit message changed after generation")
 
 internal enum class AiGenerationCompletionEvidence {
     ActionNoLongerRunningAndMessageChanged,

@@ -32,6 +32,8 @@ import pl.devopssolutions.aicommitall.ai.AiGenerationActivityStateService
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityToken
 import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionResult
 import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionService
+import pl.devopssolutions.aicommitall.ai.GeneratedMessageChangedException
+import pl.devopssolutions.aicommitall.ai.GeneratedMessageGuard
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import pl.devopssolutions.aicommitall.vcs.GitOutgoingCommitsService
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushService
@@ -297,7 +299,9 @@ internal class AiCommitAllWorkflowRunner(
         activity: AiCommitAllWorkflowActivity,
     ): CompletableFuture<AiCommitAllWorkflowResult> = when (completionResult) {
         is AiGenerationCompletionResult.Completed ->
-            executeCompletedWorkflow(mode, workflowHandler, selection, activity)
+            CompletableFuture.completedFuture(Unit).thenCompose {
+                executeCompletedWorkflow(mode, workflowHandler, selection, activity, completionResult.guard)
+            }.whenComplete { _, _ -> completionResult.guard?.close() }
 
         is AiGenerationCompletionResult.Timeout ->
             stopped(AiCommitAllWorkflowStopReason.AiTimeout)
@@ -320,6 +324,7 @@ internal class AiCommitAllWorkflowRunner(
         workflowHandler: CommitWorkflowHandler,
         selection: GitChangeSelection,
         activity: AiCommitAllWorkflowActivity,
+        guard: GeneratedMessageGuard?,
     ): CompletableFuture<AiCommitAllWorkflowResult> = when (mode) {
         AiCommitAllWorkflowMode.Ai ->
             CompletableFuture.completedFuture(AiCommitAllWorkflowResult.Started)
@@ -327,7 +332,7 @@ internal class AiCommitAllWorkflowRunner(
         AiCommitAllWorkflowMode.Commit -> {
             logger.info("AI Commit All diagnostic: executing completed workflow, mode=$mode")
             activity.moveTo(AiGenerationActivityPhase.Commit)
-            dependencies.executeCommit(workflowHandler)
+            dependencies.executeCommit(workflowHandler, guard)
                 .toWorkflowResult(AiCommitAllWorkflowStopReason.CommitExecutionUnavailable)
         }
 
@@ -337,6 +342,7 @@ internal class AiCommitAllWorkflowRunner(
             dependencies.executeCommitAndPush(
                 workflowHandler = workflowHandler,
                 selection = selection,
+                guard = guard,
                 onPushStarted = { activity.moveTo(AiGenerationActivityPhase.Push) },
             )
                 .toWorkflowResult(AiCommitAllWorkflowStopReason.PushExecutionUnavailable)
@@ -347,7 +353,19 @@ internal class AiCommitAllWorkflowRunner(
         unavailableReason: AiCommitAllWorkflowStopReason,
     ): CompletableFuture<AiCommitAllWorkflowResult> = when (this) {
         is CommitWorkflowExecutionResult.Started ->
-            completion.thenApply { AiCommitAllWorkflowResult.Started }
+            completion.handle { _, failure ->
+                when {
+                    failure == null -> AiCommitAllWorkflowResult.Started
+
+                    failure is GeneratedMessageChangedException ||
+                        failure.cause is GeneratedMessageChangedException -> {
+                        dependencies.reportStop(AiCommitAllWorkflowStopReason.UserEditedMessage)
+                        AiCommitAllWorkflowResult.Stopped(AiCommitAllWorkflowStopReason.UserEditedMessage)
+                    }
+
+                    else -> throw failure
+                }
+            }
 
         CommitWorkflowExecutionResult.MissingWorkflow ->
             stopped(AiCommitAllWorkflowStopReason.MissingWorkflow)
@@ -525,11 +543,15 @@ internal interface AiCommitAllWorkflowDependencies {
         inputEvent: InputEvent?,
     ): AiCommitAllAiGenerationResult
 
-    fun executeCommit(workflowHandler: CommitWorkflowHandler): CommitWorkflowExecutionResult
+    fun executeCommit(
+        workflowHandler: CommitWorkflowHandler,
+        guard: GeneratedMessageGuard?,
+    ): CommitWorkflowExecutionResult
 
     fun executeCommitAndPush(
         workflowHandler: CommitWorkflowHandler,
         selection: GitChangeSelection,
+        guard: GeneratedMessageGuard?,
         onPushStarted: () -> Unit,
     ): CommitWorkflowExecutionResult
 
@@ -645,20 +667,25 @@ private class ProjectAiCommitAllWorkflowDependencies(private val project: Projec
         }
     }
 
-    override fun executeCommit(workflowHandler: CommitWorkflowHandler): CommitWorkflowExecutionResult {
+    override fun executeCommit(
+        workflowHandler: CommitWorkflowHandler,
+        guard: GeneratedMessageGuard?,
+    ): CommitWorkflowExecutionResult {
         val executionService = CommitWorkflowExecutionService.getInstance(project)
-        return executionService.executeCommit(workflowHandler)
+        return executionService.executeCommit(workflowHandler, guard)
     }
 
     override fun executeCommitAndPush(
         workflowHandler: CommitWorkflowHandler,
         selection: GitChangeSelection,
+        guard: GeneratedMessageGuard?,
         onPushStarted: () -> Unit,
     ): CommitWorkflowExecutionResult = CommitWorkflowExecutionService.getInstance(project)
         .executeCommitAndPush(
             workflowHandler = workflowHandler,
             selection = selection,
             safeImmediatePushSupport = SafeImmediatePushService.getInstance(project),
+            guard = guard,
             onPushStarted = onPushStarted,
         )
 

@@ -44,6 +44,10 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
 
     fun hasRegisteredProvider(): Boolean = discovery.find(preference) != null
 
+    fun availableInUpdate(event: AnActionEvent): Boolean = discovery.find(preference) { action ->
+        event.updateSession.presentation(action).isEnabledAndVisible
+    } != null
+
     override fun findCommitMessageAction(
         context: DataContext,
     ): AiCommitMessageActionReference? = discovery.find(preference) { action ->

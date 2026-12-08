@@ -27,6 +27,8 @@ import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vcs.VcsDataKeys
+import com.intellij.vcs.commit.CommitWorkflowHandler
+import com.intellij.vcs.commit.CommitWorkflowUi
 import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionDiscoveryService
 import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionInvocationContextFactory
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityPhase
@@ -53,7 +55,7 @@ internal class AiCommitAllThreeSectionAction(
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(event: AnActionEvent) {
-        val state = controlState(event.project, event.dataContext)
+        val state = controlState(event)
         event.presentation.putClientProperty(CONTROL_STATE_KEY, state)
         event.presentation.isVisible = state.visible
         event.presentation.isEnabled = state.enabled
@@ -123,20 +125,14 @@ internal class AiCommitAllThreeSectionAction(
             dataContext = dataContext,
         ).enabled
 
-    private fun controlState(
-        project: Project?,
-        dataContext: DataContext,
-    ): AiCommitAllControlState {
+    private fun controlState(event: AnActionEvent): AiCommitAllControlState {
+        val project = event.project
         if (project == null) {
             return AiCommitAllControlState.Hidden
         }
 
         val sections = AiCommitAllControlSection.entries.associateWith { section ->
-            availabilityProvider.availability(
-                project = project,
-                mode = section.mode,
-                dataContext = dataContext,
-            )
+            availabilityProvider.availabilityInUpdate(project, section.mode, event)
         }
         val runningSection = activityProvider.runningSection(project)
         return AiCommitAllControlState(
@@ -203,6 +199,12 @@ internal data class AiCommitAllWorkflowActionAvailability(
 }
 
 internal interface AiCommitAllWorkflowAvailabilityProvider {
+    fun availabilityInUpdate(
+        project: Project,
+        mode: AiCommitAllWorkflowMode,
+        event: AnActionEvent,
+    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, event.dataContext)
+
     fun availability(
         project: Project,
         mode: AiCommitAllWorkflowMode,
@@ -245,10 +247,37 @@ internal object ProjectAiCommitAllWorkflowStarter : AiCommitAllWorkflowStarter {
 }
 
 internal object ProjectAiCommitAllWorkflowAvailabilityProvider : AiCommitAllWorkflowAvailabilityProvider {
+    override fun availabilityInUpdate(
+        project: Project,
+        mode: AiCommitAllWorkflowMode,
+        event: AnActionEvent,
+    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, event.dataContext) { _, _ ->
+        AiCommitMessageActionDiscoveryService.getInstance().availableInUpdate(event)
+    }
+
     override fun availability(
         project: Project,
         mode: AiCommitAllWorkflowMode,
         dataContext: DataContext,
+    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, dataContext) { handler, ui ->
+        if (ApplicationManager.getApplication().isDispatchThread) {
+            val context = AiCommitMessageActionInvocationContextFactory.createDataContext(
+                project,
+                handler,
+                ui,
+                dataContext,
+            )
+            AiCommitMessageActionDiscoveryService.getInstance().findCommitMessageAction(context) != null
+        } else {
+            false
+        }
+    }
+
+    private fun availability(
+        project: Project,
+        mode: AiCommitAllWorkflowMode,
+        dataContext: DataContext,
+        providerAvailable: (CommitWorkflowHandler, CommitWorkflowUi) -> Boolean,
     ): AiCommitAllWorkflowActionAvailability {
         val workflowHandler = VcsDataKeys.COMMIT_WORKFLOW_HANDLER.getData(dataContext)
         val workflowUi = VcsDataKeys.COMMIT_WORKFLOW_UI.getData(dataContext)
@@ -264,16 +293,7 @@ internal object ProjectAiCommitAllWorkflowAvailabilityProvider : AiCommitAllWork
                 AiCommitAllWorkflowAvailabilityPolicy.availability(
                     mode = mode,
                     hasCommittableContent = selection.hasCommittableContent,
-                    providerAvailable = {
-                        val discovery = AiCommitMessageActionDiscoveryService.getInstance()
-                        if (ApplicationManager.getApplication().isDispatchThread) {
-                            val context = AiCommitMessageActionInvocationContextFactory
-                                .createDataContext(project, workflowHandler, workflowUi, dataContext)
-                            discovery.findCommitMessageAction(context) != null
-                        } else {
-                            discovery.hasRegisteredProvider()
-                        }
-                    },
+                    providerAvailable = { providerAvailable(workflowHandler, workflowUi) },
                     canExecuteCommit = { executionService.canExecuteCommit(workflowHandler) },
                     canExecuteCommitAndPush = { executionService.canExecuteCommitAndPush(workflowHandler) },
                     hasOutgoingCommitsToPush = {

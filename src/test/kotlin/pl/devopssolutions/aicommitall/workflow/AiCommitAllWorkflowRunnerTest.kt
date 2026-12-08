@@ -23,6 +23,7 @@ import com.intellij.vcs.commit.CommitWorkflowUi
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityPhase
 import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionEvidence
 import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionResult
+import pl.devopssolutions.aicommitall.ai.GeneratedMessageGuard
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import java.awt.event.InputEvent
 import java.lang.reflect.Proxy
@@ -808,7 +809,10 @@ internal class AiCommitAllWorkflowRunnerTest {
             return aiGenerationResult ?: AiCommitAllAiGenerationResult.AwaitingCompletion(lastAiCompletion)
         }
 
-        override fun executeCommit(workflowHandler: CommitWorkflowHandler): CommitWorkflowExecutionResult {
+        override fun executeCommit(
+            workflowHandler: CommitWorkflowHandler,
+            guard: GeneratedMessageGuard?,
+        ): CommitWorkflowExecutionResult {
             events += "commit"
             commitCallCount++
             if (commitResultQueue.isNotEmpty()) {
@@ -820,6 +824,7 @@ internal class AiCommitAllWorkflowRunnerTest {
         override fun executeCommitAndPush(
             workflowHandler: CommitWorkflowHandler,
             selection: GitChangeSelection,
+            guard: GeneratedMessageGuard?,
             onPushStarted: () -> Unit,
         ): CommitWorkflowExecutionResult {
             events += "push"

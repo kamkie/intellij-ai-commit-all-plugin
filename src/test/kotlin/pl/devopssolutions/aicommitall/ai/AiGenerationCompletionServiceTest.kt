@@ -65,6 +65,7 @@ internal class AiGenerationCompletionServiceTest {
 
         val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
         assertEquals("generated message", completed.generatedMessage)
+        completed.guard?.close()
         assertEquals(0, document.listenerCount)
     }
 
@@ -85,6 +86,7 @@ internal class AiGenerationCompletionServiceTest {
 
         val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
         assertEquals("generated message", completed.generatedMessage)
+        completed.guard?.close()
         assertEquals(0, document.listenerCount)
     }
 
