@@ -71,7 +71,7 @@ internal interface ActiveCommitMessageUserEditSignal :
 
     companion object {
         val Unobservable = object : ActiveCommitMessageUserEditSignal {
-            override fun isUserEdited(): Boolean = true
+            override fun isUserEdited(): Boolean = false
             override fun close() = Unit
         }
 

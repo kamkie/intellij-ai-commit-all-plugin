@@ -82,6 +82,9 @@ internal class AiGenerationCompletionObserver(
         userEditSignal: AiGenerationUserEditSignal = AiGenerationUserEditSignal.NotEdited,
         options: AiGenerationCompletionOptions = AiGenerationCompletionOptions.DEFAULT,
     ): AiGenerationCompletionResult {
+        if (userEditSignal === ActiveCommitMessageUserEditSignal.Unobservable) {
+            return AiGenerationCompletionResult.NoCompletionSignal(messageReader.readMessage())
+        }
         val startedAtMillis = timeSource.nowMillis()
         val observation = AiGenerationCompletionObservation(startedAtMillis = startedAtMillis)
         var result: AiGenerationCompletionResult? = null
