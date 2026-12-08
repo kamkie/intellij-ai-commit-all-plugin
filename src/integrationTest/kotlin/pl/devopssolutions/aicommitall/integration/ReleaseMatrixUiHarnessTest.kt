@@ -972,6 +972,11 @@ class ReleaseMatrixUiHarnessTest {
             installFakeAiPlugin = false,
             extraDisabledPluginIds = setOf("com.intellij.ml.llm", "com.github.copilot"),
             extraPluginPaths = listOf(neutralProbe),
+            airAgentSettings = Path.of(
+                requireNotNull(System.getenv("AICOMMITALL_AIR_AGENT_SETTINGS")) {
+                    "Set AICOMMITALL_AIR_AGENT_SETTINGS to a configured Air test profile's options/agent.xml."
+                },
+            ),
         ) {
             val probe = utility(RemoteReleaseMatrixProbe::class)
             assertTrue(probe.isProviderPluginLoaded("com.intellij.air"))
@@ -1483,6 +1488,7 @@ class ReleaseMatrixUiHarnessTest {
         installFakeAiPlugin: Boolean = true,
         extraDisabledPluginIds: Set<String> = emptySet(),
         extraPluginPaths: List<Path> = emptyList(),
+        airAgentSettings: Path? = null,
         block: Driver.() -> Unit,
     ) {
         val ideProductCode = releaseMatrixIdeProductCode()
@@ -1533,7 +1539,8 @@ class ReleaseMatrixUiHarnessTest {
             },
         ) { freshContext ->
             val context = Starter.newContext(
-                testName = testName,
+                // Starter 263 appends the JUnit class and method names to this directory.
+                testName = if (ideVersion == "2026.3.1") "ui" else testName,
                 testCase = TestCase(
                     ideProductProvider(ideProductCode),
                     bootstrapProjectDirectory?.let { directory -> LocalProjectInfo(directory) } ?: NoProject,
@@ -1556,6 +1563,10 @@ class ReleaseMatrixUiHarnessTest {
                     }
                 }
                 val pluginConfigurator = PluginConfigurator(this)
+                airAgentSettings?.let { settings ->
+                    val options = Files.createDirectories(pluginConfigurator.disabledPluginsPath.parent.resolve("options"))
+                    Files.copy(settings, options.resolve("agent.xml"), REPLACE_EXISTING)
+                }
                 if (!freshContext) {
                     Files.deleteIfExists(pluginConfigurator.disabledPluginsPath)
                 }

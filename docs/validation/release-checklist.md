@@ -69,9 +69,10 @@ prerelease preparation so a verifier worker failure in one IDE does not force a
 full build/test/package rerun. The script preserves per-IDE verifier evidence
 under `build/reports/pluginVerifier-local-prerelease/`.
 
-The opt-in Air scenario runs the packaged plugin in IDEA 2026.3.1 with AI Assistant and Copilot disabled. Run it on a separate display with an authenticated agent available to the isolated Air profile. The test presses the plugin's Push control and checks the generated message, local HEAD, and the disposable bare remote.
+The opt-in Air scenario runs the packaged plugin in IDEA 2026.3.1 with AI Assistant and Copilot disabled. Run it on a separate display under an account that has authenticated the agent used by Air. Point `AICOMMITALL_AIR_AGENT_SETTINGS` to the dedicated test profile's `options/agent.xml` to seed the same Commit Message Agent selection in the new sandbox. The test presses the plugin's Push control and checks the generated message, local HEAD, and the disposable bare remote.
 
 ```sh
+AICOMMITALL_AIR_AGENT_SETTINGS=/path/to/test-profile/options/agent.xml \
 AICOMMITALL_TEST_REAL_AIR=true xvfb-run -a ./gradlew releaseMatrixUiTest \
   --tests '*bundledAirGeneratesAndPushesWithoutAssistantOrCopilot' \
   -PideProducts=IU -PideVersion=2026.3.1
