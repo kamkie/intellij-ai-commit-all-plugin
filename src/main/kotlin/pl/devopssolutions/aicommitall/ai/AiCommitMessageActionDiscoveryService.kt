@@ -21,6 +21,7 @@ import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.actionSystem.UpdateSession
 import com.intellij.openapi.actionSystem.ex.ActionManagerEx
 import com.intellij.openapi.actionSystem.ex.ActionUtil
@@ -29,6 +30,7 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.extensions.PluginId
 import com.intellij.vcs.commit.CommitWorkflowUi
+import kotlinx.coroutines.flow.StateFlow
 import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
 import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
 import java.util.Collections
@@ -52,26 +54,21 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
     fun availableForSelection(
         ui: CommitWorkflowUi,
         event: AnActionEvent?,
+        hasChanges: Boolean,
         actualContext: () -> DataContext,
-        previewAirSelection: () -> DataContext,
     ): Boolean {
         val selected = preference
+        val airId = CommitMessageProvider.Air.actionId
         val session = event?.updateSession?.takeUnless { it === UpdateSession.EMPTY }
         val canUpdate = session != null || ApplicationManager.getApplication().isDispatchThread
         return availability.resolve(ui, selected, canUpdate) {
             discovery.find(selected) { action ->
-                val enabled = session?.presentation(action)?.isEnabledAndVisible
-                    ?: isAvailable(action, actualContext())
+                val presentation = session?.presentation(action) ?: updatedPresentation(action, actualContext())
                 when {
-                    enabled -> true
-
-                    ActionManager.getInstance().getId(action) != CommitMessageProvider.Air.actionId -> false
-
-                    session == null -> isAvailable(action, previewAirSelection())
-
-                    else -> session.compute(action, "Air all-files selection", action.actionUpdateThread) {
-                        isAvailable(action, previewAirSelection())
-                    }
+                    presentation == null || !presentation.isVisible -> false
+                    presentation.isEnabled -> true
+                    !hasChanges || ActionManager.getInstance().getId(action) != airId -> false
+                    else -> AirCommitSelectionAvailability.canIncludeChanges(ui) { airCandidateAvailability(action) }
                 }
             } != null
         }
@@ -79,9 +76,11 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
 
     override fun findCommitMessageAction(
         context: DataContext,
-    ): AiCommitMessageActionReference? = discovery.find(preference) { action -> isAvailable(action, context) }
+    ): AiCommitMessageActionReference? = discovery.find(preference) { action ->
+        updatedPresentation(action, context)?.isEnabledAndVisible == true
+    }
 
-    private fun isAvailable(action: AnAction, context: DataContext): Boolean {
+    private fun updatedPresentation(action: AnAction, context: DataContext): Presentation? {
         val event = AnActionEvent.createEvent(
             action,
             context,
@@ -90,11 +89,32 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
             ActionUiKind.NONE,
             null,
         )
-        return ActionUtil.updateAction(action, event).isPerformed && event.presentation.isEnabledAndVisible
+        return event.presentation.takeIf { ActionUtil.updateAction(action, event).isPerformed }
+    }
+
+    private fun airCandidateAvailability(action: AnAction): String? = try {
+        val candidateType = action.javaClass.classLoader.loadClass(
+            "com.intellij.air.vcs.commit.AgentCommitMessageCandidateState",
+        )
+        val service = ApplicationManager.getApplication().getService(candidateType)
+        val state = service?.let { candidateType.getMethod("getAvailability").invoke(it) } as? StateFlow<*>
+        (state?.value as? Enum<*>)?.name
+    } catch (_: ReflectiveOperationException) {
+        null
     }
 
     companion object {
         fun getInstance(): AiCommitMessageActionDiscoveryService = service()
+    }
+}
+
+/** Native Air disables generation for an empty inclusion. Dispatch still updates the real action after inclusion. */
+internal object AirCommitSelectionAvailability {
+    private val knownCandidates = setOf("AVAILABLE", "NO_AGENT", "MANUAL_AGENT_UNAVAILABLE")
+
+    fun canIncludeChanges(ui: CommitWorkflowUi, candidate: () -> String?): Boolean {
+        val emptyInclusion = ui.getIncludedChanges().isEmpty() && ui.getIncludedUnversionedFiles().isEmpty()
+        return emptyInclusion && candidate() in knownCandidates
     }
 }
 

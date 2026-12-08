@@ -50,7 +50,6 @@ import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
 import org.jetbrains.concurrency.Promise
 import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
-import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import java.awt.event.MouseEvent
 import java.lang.reflect.Proxy
 import javax.swing.JButton
@@ -59,6 +58,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 internal class AiCommitMessageActionInvocationContextFactoryTest {
     @Test
@@ -77,19 +77,22 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
     }
 
     @Test
-    fun `Air update can see the upcoming selection without changing the commit UI`() {
-        val message = TestCommitMessageTextAccessor()
-        val ui = testProxy<CommitWorkflowUi>(
-            mapOf("getCommitMessageUi" to message, "getIncludedUnversionedFiles" to emptyList<FilePath>()),
+    fun `unchecked Air generation requires native availability and leaves the real inclusion untouched`() {
+        val empty = emptyList<Any>()
+        val inclusion = mapOf("getIncludedChanges" to empty, "getIncludedUnversionedFiles" to empty)
+        val ui = testProxy<CommitWorkflowUi>(inclusion)
+        assertTrue(AirCommitSelectionAvailability.canIncludeChanges(ui) { "AVAILABLE" })
+        assertFalse(AirCommitSelectionAvailability.canIncludeChanges(ui) { "UNKNOWN" })
+        assertFalse(AirCommitSelectionAvailability.canIncludeChanges(ui) { null })
+        assertEquals(empty, ui.getIncludedChanges())
+
+        val selected = inclusion + ("getIncludedUnversionedFiles" to listOf(testProxy<FilePath>()))
+        val checkedUi = testProxy<CommitWorkflowUi>(selected)
+        assertFalse(
+            AirCommitSelectionAvailability.canIncludeChanges(checkedUi) {
+                error("Air already evaluated the actual checked selection")
+            },
         )
-        val path = testProxy<FilePath>()
-        val preview = AiCommitMessageActionInvocationContextFactory.previewSelection(
-            ui,
-            GitChangeSelection(trackedChanges = emptyList(), unversionedFiles = listOf(path)),
-        )
-        assertSame(message, preview.commitMessageUi)
-        assertSame(path, preview.getIncludedUnversionedFiles().single())
-        assertEquals(emptyList(), ui.getIncludedUnversionedFiles())
     }
 
     @Test

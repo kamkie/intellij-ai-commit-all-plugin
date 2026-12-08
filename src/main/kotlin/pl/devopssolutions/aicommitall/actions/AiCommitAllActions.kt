@@ -32,7 +32,6 @@ import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionDiscoveryService
 import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionInvocationContextFactory
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityPhase
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityStateService
-import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelectionService
 import pl.devopssolutions.aicommitall.vcs.GitOutgoingCommitsService
 import pl.devopssolutions.aicommitall.vcs.GitVcsSupportStatus
@@ -282,7 +281,14 @@ internal class ProjectAiCommitAllWorkflowAvailabilityProvider(
                     mode = mode,
                     hasCommittableContent = selection.hasCommittableContent,
                     providerAvailable = {
-                        availableForSelection(project, workflowHandler, workflowUi, dataContext, selection, event)
+                        availableForSelection(
+                            project,
+                            workflowHandler,
+                            workflowUi,
+                            dataContext,
+                            selection.hasCommittableContent,
+                            event,
+                        )
                     },
                     requireProviderForShortcut = requireProviderForShortcut,
                     canExecuteCommit = { executionService.canExecuteCommit(workflowHandler) },
@@ -299,18 +305,10 @@ internal class ProjectAiCommitAllWorkflowAvailabilityProvider(
         handler: CommitWorkflowHandler,
         ui: CommitWorkflowUi,
         parent: DataContext,
-        selection: GitChangeSelection,
+        hasChanges: Boolean,
         event: AnActionEvent?,
-    ): Boolean {
-        val factory = AiCommitMessageActionInvocationContextFactory
-        return AiCommitMessageActionDiscoveryService.getInstance().availableForSelection(
-            ui = ui,
-            event = event,
-            actualContext = { factory.createDataContext(project, handler, ui, parent) },
-            previewAirSelection = {
-                factory.createDataContext(project, handler, factory.previewSelection(ui, selection), parent)
-            },
-        )
+    ): Boolean = AiCommitMessageActionDiscoveryService.getInstance().availableForSelection(ui, event, hasChanges) {
+        AiCommitMessageActionInvocationContextFactory.createDataContext(project, handler, ui, parent)
     }
 }
 
