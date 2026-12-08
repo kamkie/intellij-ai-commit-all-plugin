@@ -26,7 +26,7 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
-import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionDiscoveryService
+import pl.devopssolutions.aicommitall.workflow.AiCommitAllWorkflowMode
 
 internal class AiCommitAllCommitToolbarStartupActivity : ProjectActivity {
     override suspend fun execute(project: Project) {
@@ -62,8 +62,11 @@ internal object AiCommitAllCommitToolbarCustomizer {
 /** Keep the native action's presentation and execution in projects where generation is unavailable. */
 internal class NativeCommitAndPushFallback(
     original: AnAction,
-    private val providerAvailable: (AnActionEvent) -> Boolean = {
-        AiCommitMessageActionDiscoveryService.getInstance().availableInUpdate(it)
+    private val providerAvailable: (AnActionEvent) -> Boolean = { event ->
+        event.project?.let { project ->
+            val availability = ProjectAiCommitAllWorkflowAvailabilityProvider()
+            availability.availabilityInUpdate(project, AiCommitAllWorkflowMode.Ai, event).enabled
+        } == true
     },
 ) : AnActionWrapper(original) {
     override fun update(event: AnActionEvent) {

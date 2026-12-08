@@ -43,11 +43,13 @@ import com.intellij.openapi.util.ActionCallback
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vcs.CommitMessageI
+import com.intellij.openapi.vcs.FilePath
 import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.vcs.commit.CommitMessageUi
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
 import org.jetbrains.concurrency.Promise
+import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import java.awt.event.MouseEvent
 import java.lang.reflect.Proxy
 import javax.swing.JButton
@@ -58,6 +60,22 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 internal class AiCommitMessageActionInvocationContextFactoryTest {
+    @Test
+    fun `Air update can see the upcoming selection without changing the commit UI`() {
+        val message = TestCommitMessageTextAccessor()
+        val ui = testProxy<CommitWorkflowUi>(
+            mapOf("getCommitMessageUi" to message, "getIncludedUnversionedFiles" to emptyList<FilePath>()),
+        )
+        val path = testProxy<FilePath>()
+        val preview = AiCommitMessageActionInvocationContextFactory.previewSelection(
+            ui,
+            GitChangeSelection(trackedChanges = emptyList(), unversionedFiles = listOf(path)),
+        )
+        assertSame(message, preview.commitMessageUi)
+        assertSame(path, preview.getIncludedUnversionedFiles().single())
+        assertEquals(emptyList(), ui.getIncludedUnversionedFiles())
+    }
+
     @Test
     fun `creates AI action event with toolbar place input event and isolated presentation`() {
         withDataManagerApplication {

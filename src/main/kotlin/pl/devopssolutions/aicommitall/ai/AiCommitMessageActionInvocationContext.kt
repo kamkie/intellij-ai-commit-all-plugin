@@ -24,9 +24,11 @@ import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vcs.CommitMessageI
+import com.intellij.openapi.vcs.FilePath
 import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
+import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import java.awt.event.InputEvent
 
 internal object AiCommitMessageActionInvocationContextFactory {
@@ -86,6 +88,20 @@ internal object AiCommitMessageActionInvocationContextFactory {
         }
 
         return builder.build()
+    }
+
+    // Air's update checks included items even before the workflow has applied its all-files selection.
+    // Only its presentation sees this view. Dispatch and job ownership always use the real workflow UI.
+    internal fun previewSelection(
+        ui: CommitWorkflowUi,
+        selection: GitChangeSelection,
+    ): CommitWorkflowUi = object : CommitWorkflowUi by ui {
+        override fun getIncludedChanges() = selection.trackedChanges
+        override fun getIncludedUnversionedFiles(): List<FilePath> = buildList {
+            addAll(selection.unversionedFiles)
+            addAll(selection.resolvedConflictPaths)
+            addAll(selection.stagingAreaPaths)
+        }
     }
 
     internal fun collectData(

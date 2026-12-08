@@ -22,7 +22,6 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.actionSystem.ex.CustomComponentAction
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
@@ -33,6 +32,7 @@ import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionDiscoveryService
 import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionInvocationContextFactory
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityPhase
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityStateService
+import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelectionService
 import pl.devopssolutions.aicommitall.vcs.GitOutgoingCommitsService
 import pl.devopssolutions.aicommitall.vcs.GitVcsSupportStatus
@@ -47,7 +47,7 @@ import javax.swing.JComponent
 internal class AiCommitAllThreeSectionAction(
     private val workflowStarter: AiCommitAllWorkflowStarter = ProjectAiCommitAllWorkflowStarter,
     private val availabilityProvider: AiCommitAllWorkflowAvailabilityProvider =
-        ProjectAiCommitAllWorkflowAvailabilityProvider,
+        ProjectAiCommitAllWorkflowAvailabilityProvider(),
     private val activityProvider: AiCommitAllWorkflowActivityProvider =
         ProjectAiCommitAllWorkflowActivityProvider,
 ) : DumbAwareAction(),
@@ -246,38 +246,26 @@ internal object ProjectAiCommitAllWorkflowStarter : AiCommitAllWorkflowStarter {
         )
 }
 
-internal object ProjectAiCommitAllWorkflowAvailabilityProvider : AiCommitAllWorkflowAvailabilityProvider {
+internal class ProjectAiCommitAllWorkflowAvailabilityProvider(
+    private val requireProviderForShortcut: Boolean = false,
+) : AiCommitAllWorkflowAvailabilityProvider {
     override fun availabilityInUpdate(
         project: Project,
         mode: AiCommitAllWorkflowMode,
         event: AnActionEvent,
-    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, event.dataContext) { _, _ ->
-        AiCommitMessageActionDiscoveryService.getInstance().availableInUpdate(event)
-    }
+    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, event.dataContext, event)
 
     override fun availability(
         project: Project,
         mode: AiCommitAllWorkflowMode,
         dataContext: DataContext,
-    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, dataContext) { handler, ui ->
-        if (ApplicationManager.getApplication().isDispatchThread) {
-            val context = AiCommitMessageActionInvocationContextFactory.createDataContext(
-                project,
-                handler,
-                ui,
-                dataContext,
-            )
-            AiCommitMessageActionDiscoveryService.getInstance().findCommitMessageAction(context) != null
-        } else {
-            false
-        }
-    }
+    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, dataContext, null)
 
     private fun availability(
         project: Project,
         mode: AiCommitAllWorkflowMode,
         dataContext: DataContext,
-        providerAvailable: (CommitWorkflowHandler, CommitWorkflowUi) -> Boolean,
+        event: AnActionEvent?,
     ): AiCommitAllWorkflowActionAvailability {
         val workflowHandler = VcsDataKeys.COMMIT_WORKFLOW_HANDLER.getData(dataContext)
         val workflowUi = VcsDataKeys.COMMIT_WORKFLOW_UI.getData(dataContext)
@@ -293,7 +281,10 @@ internal object ProjectAiCommitAllWorkflowAvailabilityProvider : AiCommitAllWork
                 AiCommitAllWorkflowAvailabilityPolicy.availability(
                     mode = mode,
                     hasCommittableContent = selection.hasCommittableContent,
-                    providerAvailable = { providerAvailable(workflowHandler, workflowUi) },
+                    providerAvailable = {
+                        availableForSelection(project, workflowHandler, workflowUi, dataContext, selection, event)
+                    },
+                    requireProviderForShortcut = requireProviderForShortcut,
                     canExecuteCommit = { executionService.canExecuteCommit(workflowHandler) },
                     canExecuteCommitAndPush = { executionService.canExecuteCommitAndPush(workflowHandler) },
                     hasOutgoingCommitsToPush = {
@@ -303,6 +294,23 @@ internal object ProjectAiCommitAllWorkflowAvailabilityProvider : AiCommitAllWork
             }
         }
     }
+    private fun availableForSelection(
+        project: Project,
+        handler: CommitWorkflowHandler,
+        ui: CommitWorkflowUi,
+        parent: DataContext,
+        selection: GitChangeSelection,
+        event: AnActionEvent?,
+    ): Boolean {
+        val factory = AiCommitMessageActionInvocationContextFactory
+        return AiCommitMessageActionDiscoveryService.getInstance().availableForSelection(
+            event = event,
+            actualContext = { factory.createDataContext(project, handler, ui, parent) },
+            previewAirSelection = {
+                factory.createDataContext(project, handler, factory.previewSelection(ui, selection), parent)
+            },
+        )
+    }
 }
 
 internal object AiCommitAllWorkflowAvailabilityPolicy {
@@ -310,12 +318,14 @@ internal object AiCommitAllWorkflowAvailabilityPolicy {
         mode: AiCommitAllWorkflowMode,
         hasCommittableContent: Boolean,
         providerAvailable: () -> Boolean = { true },
+        requireProviderForShortcut: Boolean = false,
         canExecuteCommit: () -> Boolean,
         canExecuteCommitAndPush: () -> Boolean,
         hasOutgoingCommitsToPush: () -> Boolean,
     ): AiCommitAllWorkflowActionAvailability {
         val canExecute = if (!hasCommittableContent) {
-            mode == AiCommitAllWorkflowMode.Push && hasOutgoingCommitsToPush()
+            mode == AiCommitAllWorkflowMode.Push && hasOutgoingCommitsToPush() &&
+                (!requireProviderForShortcut || providerAvailable())
         } else if (!providerAvailable()) {
             false
         } else {

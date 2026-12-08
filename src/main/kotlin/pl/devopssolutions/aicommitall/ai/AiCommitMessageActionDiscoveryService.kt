@@ -23,6 +23,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.ex.ActionManagerEx
 import com.intellij.openapi.actionSystem.ex.ActionUtil
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.extensions.PluginId
@@ -42,15 +43,35 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
     private val preference: CommitMessageProvider
         get() = AiCommitAllSettings.getInstance().providerPreference()
 
-    fun hasRegisteredProvider(): Boolean = discovery.find(preference) != null
+    fun availableForSelection(
+        event: AnActionEvent?,
+        actualContext: () -> DataContext,
+        previewAirSelection: () -> DataContext,
+    ): Boolean {
+        val selected = preference
+        if (event == null && !ApplicationManager.getApplication().isDispatchThread) return false
+        return discovery.find(selected) { action ->
+            val enabled = event?.updateSession?.presentation(action)?.isEnabledAndVisible
+                ?: isAvailable(action, actualContext())
+            when {
+                enabled -> true
 
-    fun availableInUpdate(event: AnActionEvent): Boolean = discovery.find(preference) { action ->
-        event.updateSession.presentation(action).isEnabledAndVisible
-    } != null
+                ActionManager.getInstance().getId(action) != CommitMessageProvider.Air.actionId -> false
+
+                event == null -> isAvailable(action, previewAirSelection())
+
+                else -> event.updateSession.compute(action, "Air all-files selection", action.actionUpdateThread) {
+                    isAvailable(action, previewAirSelection())
+                }
+            }
+        } != null
+    }
 
     override fun findCommitMessageAction(
         context: DataContext,
-    ): AiCommitMessageActionReference? = discovery.find(preference) { action ->
+    ): AiCommitMessageActionReference? = discovery.find(preference) { action -> isAvailable(action, context) }
+
+    private fun isAvailable(action: AnAction, context: DataContext): Boolean {
         val event = AnActionEvent.createEvent(
             action,
             context,
@@ -59,7 +80,7 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
             ActionUiKind.NONE,
             null,
         )
-        ActionUtil.updateAction(action, event).isPerformed && event.presentation.isEnabledAndVisible
+        return ActionUtil.updateAction(action, event).isPerformed && event.presentation.isEnabledAndVisible
     }
 
     companion object {
