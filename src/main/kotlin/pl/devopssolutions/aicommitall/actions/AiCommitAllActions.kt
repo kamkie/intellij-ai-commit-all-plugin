@@ -304,6 +304,7 @@ internal class ProjectAiCommitAllWorkflowAvailabilityProvider(
     ): Boolean {
         val factory = AiCommitMessageActionInvocationContextFactory
         return AiCommitMessageActionDiscoveryService.getInstance().availableForSelection(
+            ui = ui,
             event = event,
             actualContext = { factory.createDataContext(project, handler, ui, parent) },
             previewAirSelection = {

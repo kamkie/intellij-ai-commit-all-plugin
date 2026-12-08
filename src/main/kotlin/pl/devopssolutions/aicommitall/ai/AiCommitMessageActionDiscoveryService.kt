@@ -21,14 +21,18 @@ import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.actionSystem.UpdateSession
 import com.intellij.openapi.actionSystem.ex.ActionManagerEx
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.extensions.PluginId
+import com.intellij.vcs.commit.CommitWorkflowUi
 import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
 import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
+import java.util.Collections
+import java.util.WeakHashMap
 
 @Service(Service.Level.APP)
 internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFinder {
@@ -43,28 +47,34 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
     private val preference: CommitMessageProvider
         get() = AiCommitAllSettings.getInstance().providerPreference()
 
+    private val availability = ProviderAvailabilityByWorkflow()
+
     fun availableForSelection(
+        ui: CommitWorkflowUi,
         event: AnActionEvent?,
         actualContext: () -> DataContext,
         previewAirSelection: () -> DataContext,
     ): Boolean {
         val selected = preference
-        if (event == null && !ApplicationManager.getApplication().isDispatchThread) return false
-        return discovery.find(selected) { action ->
-            val enabled = event?.updateSession?.presentation(action)?.isEnabledAndVisible
-                ?: isAvailable(action, actualContext())
-            when {
-                enabled -> true
+        val session = event?.updateSession?.takeUnless { it === UpdateSession.EMPTY }
+        val canUpdate = session != null || ApplicationManager.getApplication().isDispatchThread
+        return availability.resolve(ui, selected, canUpdate) {
+            discovery.find(selected) { action ->
+                val enabled = session?.presentation(action)?.isEnabledAndVisible
+                    ?: isAvailable(action, actualContext())
+                when {
+                    enabled -> true
 
-                ActionManager.getInstance().getId(action) != CommitMessageProvider.Air.actionId -> false
+                    ActionManager.getInstance().getId(action) != CommitMessageProvider.Air.actionId -> false
 
-                event == null -> isAvailable(action, previewAirSelection())
+                    session == null -> isAvailable(action, previewAirSelection())
 
-                else -> event.updateSession.compute(action, "Air all-files selection", action.actionUpdateThread) {
-                    isAvailable(action, previewAirSelection())
+                    else -> session.compute(action, "Air all-files selection", action.actionUpdateThread) {
+                        isAvailable(action, previewAirSelection())
+                    }
                 }
-            }
-        } != null
+            } != null
+        }
     }
 
     override fun findCommitMessageAction(
@@ -85,6 +95,24 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
 
     companion object {
         fun getInstance(): AiCommitMessageActionDiscoveryService = service()
+    }
+}
+
+/** Shortcut promotion can run under a background read action, where an EDT provider cannot be updated. */
+internal class ProviderAvailabilityByWorkflow {
+    private val results = Collections.synchronizedMap(
+        WeakHashMap<CommitWorkflowUi, Pair<CommitMessageProvider, Boolean>>(),
+    )
+
+    fun resolve(
+        ui: CommitWorkflowUi,
+        preference: CommitMessageProvider,
+        canUpdate: Boolean,
+        update: () -> Boolean,
+    ): Boolean = if (canUpdate) {
+        update().also { results[ui] = preference to it }
+    } else {
+        results[ui] == (preference to true)
     }
 }
 

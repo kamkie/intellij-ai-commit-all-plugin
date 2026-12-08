@@ -49,6 +49,7 @@ import com.intellij.vcs.commit.CommitMessageUi
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
 import org.jetbrains.concurrency.Promise
+import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import java.awt.event.MouseEvent
 import java.lang.reflect.Proxy
@@ -60,6 +61,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 internal class AiCommitMessageActionInvocationContextFactoryTest {
+    @Test
+    fun `background shortcut promotion uses the availability of the matching UI and saved preference`() {
+        val availability = ProviderAvailabilityByWorkflow()
+        val ui = testWorkflowUi(TestCommitMessageTextAccessor())
+        val other = testWorkflowUi(TestCommitMessageTextAccessor())
+        val provider = CommitMessageProvider.Copilot
+        val noUpdate = { error("EDT action updated during background shortcut promotion") }
+        assertEquals(true, availability.resolve(ui, provider, true) { true })
+        assertEquals(true, availability.resolve(ui, provider, false, noUpdate))
+        assertEquals(false, availability.resolve(other, provider, false, noUpdate))
+        assertEquals(false, availability.resolve(ui, CommitMessageProvider.Air, false, noUpdate))
+        assertEquals(false, availability.resolve(ui, provider, true) { false })
+        assertEquals(false, availability.resolve(ui, provider, false, noUpdate))
+    }
+
     @Test
     fun `Air update can see the upcoming selection without changing the commit UI`() {
         val message = TestCommitMessageTextAccessor()
