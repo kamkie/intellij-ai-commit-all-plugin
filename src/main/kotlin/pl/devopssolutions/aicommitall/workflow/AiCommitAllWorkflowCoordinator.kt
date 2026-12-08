@@ -27,13 +27,11 @@ import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
 import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionInvocationResult
 import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionInvocationService
-import pl.devopssolutions.aicommitall.ai.AiCommitMessagePreparation
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityPhase
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityStateService
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityToken
 import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionResult
 import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionService
-import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import pl.devopssolutions.aicommitall.vcs.GitOutgoingCommitsService
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushService
@@ -619,12 +617,6 @@ private class ProjectAiCommitAllWorkflowDependencies(private val project: Projec
         inputEvent: InputEvent?,
     ): AiCommitAllAiGenerationResult {
         val completionService = AiGenerationCompletionService.getInstance(project)
-        val snapshot = AiCommitMessagePreparation.prepareInitialSnapshot(
-            commitMessageUi = workflowUi.commitMessageUi,
-            clearBeforeGeneration = AiCommitAllSettings.getInstance()
-                .clearCommitMessageBeforeGeneration(),
-            parentDataContext = parentDataContext,
-        )
         return when (
             val invocation = AiCommitMessageActionInvocationService.getInstance(project)
                 .invokeCommitMessageGeneration(
@@ -637,11 +629,13 @@ private class ProjectAiCommitAllWorkflowDependencies(private val project: Projec
             is AiCommitMessageActionInvocationResult.Invoked ->
                 AiCommitAllAiGenerationResult.AwaitingCompletion(
                     completionService.awaitCompletionAsync(
-                        snapshot = snapshot,
                         invocation = invocation,
                         commitMessageUi = workflowUi.commitMessageUi,
                     ),
                 )
+
+            AiCommitMessageActionInvocationResult.NoCompletionSignal ->
+                AiCommitAllAiGenerationResult.Stopped(AiCommitAllWorkflowStopReason.NoCompletionSignal)
 
             AiCommitMessageActionInvocationResult.MissingAction ->
                 AiCommitAllAiGenerationResult.Stopped(AiCommitAllWorkflowStopReason.MissingAiAction)

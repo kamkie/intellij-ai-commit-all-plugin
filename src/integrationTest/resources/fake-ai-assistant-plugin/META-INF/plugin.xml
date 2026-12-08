@@ -1,6 +1,6 @@
 <idea-plugin>
-    <id>com.intellij.ml.llm</id>
-    <name>AI Assistant Test Substitute</name>
+    <id>com.github.copilot</id>
+    <name>Commit Message Provider Test Substitute</name>
     <version>0.0.1-test</version>
     <vendor>DevOps Solutions Kamil Kiewisz</vendor>
 
@@ -16,9 +16,9 @@
 
     <actions>
         <action
-                id="Vcs.LLMCommitMessageAction"
+                id="copilot.git.commit.button"
                 class="pl.devopssolutions.aicommitall.integration.fakeai.FakeLlmCommitMessageAction"
                 text="Generate Commit Message With AI"
-                description="Test substitute for JetBrains AI Assistant commit message generation."/>
+                description="Test substitute for Copilot commit message generation."/>
     </actions>
 </idea-plugin>

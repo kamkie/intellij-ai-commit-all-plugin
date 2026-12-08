@@ -21,6 +21,19 @@ import kotlin.test.assertFailsWith
 
 internal class AiCommitAllSettingsTest {
     @Test
+    fun `automatic is the upgrade default and other settings retain an explicit choice`() {
+        val settings = AiCommitAllSettings()
+        settings.loadState(AiCommitAllSettings.State(useVcsShortcutsForAiCommitAll = false))
+        assertEquals(CommitMessageProvider.Automatic, settings.providerPreference())
+
+        settings.updateProviderPreference(CommitMessageProvider.Copilot)
+        settings.updateCompletionOptions(5000, 100)
+        val restored = AiCommitAllSettings().apply { loadState(settings.getState()) }
+        assertEquals(CommitMessageProvider.Copilot, restored.providerPreference())
+        assertEquals(false, restored.useVcsShortcutsForAiCommitAll())
+    }
+
+    @Test
     fun `uses accepted AI completion defaults`() {
         val options = AiCommitAllSettings().completionOptions()
 

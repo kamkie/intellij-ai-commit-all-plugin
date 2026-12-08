@@ -16,19 +16,46 @@
 package pl.devopssolutions.aicommitall.ai
 
 import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionPlaces
+import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.actionSystem.ex.ActionManagerEx
+import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import java.util.*
+import com.intellij.openapi.extensions.PluginId
+import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
+import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
 
 @Service(Service.Level.APP)
 internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFinder {
-    private val discovery = AiCommitMessageActionDiscovery(IntellijAiActionLookup)
+    private val discovery = AiCommitMessageActionDiscovery(
+        lookup = { id -> ActionManager.getInstance().getAction(id) },
+        assistantAliases = {
+            ActionManagerEx.getInstanceEx().getPluginActions(PluginId.getId("com.intellij.ml.llm"))
+                .asSequence().filter { it.startsWith("Vcs.") }
+        },
+    )
 
-    override fun findCommitMessageAction(event: AnActionEvent?): AiCommitMessageActionReference? {
-        val reference = discovery.findCommitMessageAction(event)
-        return reference
+    private val preference: CommitMessageProvider
+        get() = AiCommitAllSettings.getInstance().providerPreference()
+
+    fun hasRegisteredProvider(): Boolean = discovery.find(preference) != null
+
+    override fun findCommitMessageAction(
+        context: DataContext,
+    ): AiCommitMessageActionReference? = discovery.find(preference) { action ->
+        val event = AnActionEvent.createEvent(
+            action,
+            context,
+            action.templatePresentation.clone(),
+            ActionPlaces.CHANGES_VIEW_TOOLBAR,
+            ActionUiKind.NONE,
+            null,
+        )
+        ActionUtil.updateAction(action, event).isPerformed && event.presentation.isEnabledAndVisible
     }
 
     companion object {
@@ -36,124 +63,47 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
     }
 }
 
-internal interface AiCommitMessageActionFinder {
-    fun findCommitMessageAction(event: AnActionEvent? = null): AiCommitMessageActionReference?
+internal fun interface AiCommitMessageActionFinder {
+    fun findCommitMessageAction(context: DataContext): AiCommitMessageActionReference?
 }
 
 internal class AiCommitMessageActionDiscovery(
-    private val actionLookup: AiActionLookup,
-) : AiCommitMessageActionFinder {
-    override fun findCommitMessageAction(event: AnActionEvent?): AiCommitMessageActionReference? = findKnownAction()
-        ?: findPrefixedAction()
-        ?: findPresentationAction()
-
-    private fun findKnownAction(): AiCommitMessageActionReference? = knownActionIds.firstNotNullOfOrNull { actionId ->
-        actionLookup.getAction(actionId)?.let { action ->
-            AiCommitMessageActionReference(
-                action = action,
-                actionId = actionId,
-                source = AiCommitMessageActionSource.KnownActionId,
-            )
-        }
-    }
-
-    private fun findPrefixedAction(): AiCommitMessageActionReference? = actionIdPrefixes.asSequence()
-        .flatMap { prefix -> actionLookup.getActionIdList(prefix).asSequence() }
-        .filter(::looksLikeCommitMessageActionId)
-        .distinct()
-        .mapNotNull { actionId ->
-            actionLookup.getAction(actionId)?.let { action ->
-                AiCommitMessageActionReference(
-                    action = action,
-                    actionId = actionId,
-                    source = AiCommitMessageActionSource.ActionIdPrefix,
-                )
-            }
-        }
-        .firstOrNull()
-
-    private fun findPresentationAction(): AiCommitMessageActionReference? {
-        val fallbackPrefixes = presentationFallbackActionIdPrefixes
-        return fallbackPrefixes.asSequence()
-            .flatMap { prefix -> actionLookup.getActionIdList(prefix).asSequence() }
-            .distinct()
-            .mapNotNull { actionId ->
-                actionLookup.getAction(actionId)?.toPresentationFallbackReference(actionId)
-            }
-            .firstOrNull()
-    }
-
-    private fun AnAction.toPresentationFallbackReference(actionId: String): AiCommitMessageActionReference? {
-        val presentationText = listOfNotNull(templatePresentation.text, templatePresentation.description)
-            .joinToString(separator = " ")
-        return when {
-            looksLikeCommitMessageActionId(actionId) ->
-                actionReference(actionId, AiCommitMessageActionSource.PresentationActionId)
-
-            looksLikeCommitMessagePresentation(presentationText) ->
-                actionReference(actionId, AiCommitMessageActionSource.PresentationText)
-
+    private val lookup: (String) -> AnAction?,
+    private val assistantAliases: () -> Sequence<String> = { emptySequence() },
+) {
+    fun find(
+        preference: CommitMessageProvider,
+        available: (AnAction) -> Boolean = { true },
+    ): AiCommitMessageActionReference? = preference.candidates().firstNotNullOfOrNull { candidate ->
+        val id = requireNotNull(candidate.actionId)
+        val exact = lookup(id)
+        when {
+            exact != null -> exact.takeIf(available)?.let { AiCommitMessageActionReference(it, id) }
+            candidate == CommitMessageProvider.Assistant -> findAssistantAlias(available)
             else -> null
         }
     }
 
-    private fun AnAction.actionReference(
-        actionId: String,
-        source: AiCommitMessageActionSource,
-    ): AiCommitMessageActionReference = AiCommitMessageActionReference(
-        action = this,
-        actionId = actionId,
-        source = source,
-    )
-
-    companion object {
-        private val knownActionIds = listOf("Vcs.LLMCommitMessageAction")
-        private val actionIdPrefixes = listOf("Vcs.LLM")
-        private val presentationFallbackActionIdPrefixes = listOf("Vcs.")
-        private val rejectedFallbackTerms = listOf("reword", "rewrite", "resolve conflict", "conflict")
-        private val generationFallbackTerms = listOf("generate", "write", "create", "suggest", "ai", "assistant", "llm")
-
-        private fun looksLikeCommitMessageActionId(actionId: String): Boolean {
-            val normalized = actionId.lowercase(Locale.ROOT)
-            return "reword" !in normalized &&
-                "commitmessage" in normalized &&
-                ("llm" in normalized || "ai" in normalized)
+    private fun findAssistantAlias(
+        available: (AnAction) -> Boolean,
+    ): AiCommitMessageActionReference? = assistantAliases().firstNotNullOfOrNull { id ->
+        val action = lookup(id)
+        if (action != null && isCommitMessageAlias(id, action) && available(action)) {
+            AiCommitMessageActionReference(action, id)
+        } else {
+            null
         }
+    }
 
-        private fun looksLikeCommitMessagePresentation(text: String): Boolean {
-            val normalized = text.lowercase(Locale.ROOT)
-            return "commit" in normalized &&
-                "message" in normalized &&
-                rejectedFallbackTerms.none { rejectedTerm -> rejectedTerm in normalized } &&
-                generationFallbackTerms.any { generationTerm -> generationTerm in normalized }
-        }
+    private fun isCommitMessageAlias(id: String, action: AnAction): Boolean {
+        val text = "${action.templatePresentation.text} ${action.templatePresentation.description}".lowercase()
+        val terms = "$id $text".lowercase()
+        val excluded = listOf("reword", "rewrite", "conflict", "explain").any(terms::contains)
+        val verbs = listOf("generate", "write", "create", "suggest")
+        val generates = ("commitmessage" in id.lowercase() && "llm" in id.lowercase()) ||
+            ("commit" in text && "message" in text && verbs.any(text::contains))
+        return !excluded && generates
     }
 }
 
-internal data class AiCommitMessageActionReference(
-    val action: AnAction,
-    val actionId: String?,
-    val source: AiCommitMessageActionSource,
-)
-
-internal enum class AiCommitMessageActionSource {
-    KnownActionId,
-    ActionIdPrefix,
-    PresentationActionId,
-    PresentationText,
-}
-
-internal interface AiActionLookup {
-    fun getAction(actionId: String): AnAction?
-
-    fun getActionIdList(prefix: String): List<String>
-}
-
-private object IntellijAiActionLookup : AiActionLookup {
-    override fun getAction(actionId: String): AnAction? = ActionManager.getInstance().getAction(actionId)
-
-    override fun getActionIdList(prefix: String): List<String> {
-        val actionManager = ActionManager.getInstance()
-        return actionManager.getActionIdList(prefix).toList()
-    }
-}
+internal data class AiCommitMessageActionReference(val action: AnAction, val actionId: String)

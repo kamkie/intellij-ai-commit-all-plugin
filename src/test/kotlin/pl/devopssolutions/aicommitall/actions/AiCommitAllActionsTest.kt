@@ -563,6 +563,7 @@ internal class AiCommitAllActionsTest {
         val availability = AiCommitAllWorkflowAvailabilityPolicy.availability(
             mode = AiCommitAllWorkflowMode.Push,
             hasCommittableContent = false,
+            providerAvailable = { error("Outgoing-only push must not require generation") },
             canExecuteCommit = { false },
             canExecuteCommitAndPush = { false },
             hasOutgoingCommitsToPush = { true },
@@ -614,6 +615,23 @@ internal class AiCommitAllActionsTest {
             ),
             availabilityByMode,
         )
+    }
+
+    @Test
+    fun `without a provider no workflow may commit local changes`() {
+        for (mode in AiCommitAllWorkflowMode.entries) {
+            assertEquals(
+                AiCommitAllWorkflowActionAvailability.Disabled,
+                AiCommitAllWorkflowAvailabilityPolicy.availability(
+                    mode,
+                    hasCommittableContent = true,
+                    providerAvailable = { false },
+                    canExecuteCommit = { true },
+                    canExecuteCommitAndPush = { true },
+                    hasOutgoingCommitsToPush = { true },
+                ),
+            )
+        }
     }
 
     private class CapturingWorkflowStarter : AiCommitAllWorkflowStarter {

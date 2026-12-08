@@ -150,11 +150,17 @@ dependencies {
         bundledModule("intellij.platform.vcs.dvcs.impl")
         bundledModule("intellij.platform.vcs.log")
         bundledPlugin("Git4Idea")
-        plugin(
-            providers.gradleProperty("aiAssistantPluginId").get(),
-            providers.gradleProperty("aiAssistantPluginVersion").get(),
+        if (providers.gradleProperty("installAiAssistant").orNull.toBoolean()) {
+            plugin(
+                providers.gradleProperty("aiAssistantPluginId").get(),
+                providers.gradleProperty("aiAssistantPluginVersion").get(),
+            )
+        }
+        testFramework(
+            TestFrameworkType.Starter,
+            version = releaseMatrixIdeVersion.map { if (it == "2026.3.1") "263.8311.190" else "closest" },
+            configurationName = integrationTestImplementation.name,
         )
-        testFramework(TestFrameworkType.Starter, configurationName = integrationTestImplementation.name)
         zipSigner()
     }
 
@@ -351,7 +357,7 @@ val jacocoAggregateReport by tasks.registering(MergeJacocoXmlReportsTask::class)
 
 val fakeAiAssistantPluginJar by tasks.registering(Jar::class) {
     group = "verification"
-    description = "Builds the test-only AI Assistant substitute plugin JAR."
+    description = "Builds the test-only commit message provider substitute plugin JAR."
     archiveBaseName.set("fake-ai-assistant-plugin")
     archiveVersion.set("0.0.1-test")
     from(integrationTestSourceSet.output.classesDirs) {
@@ -364,7 +370,7 @@ val fakeAiAssistantPluginJar by tasks.registering(Jar::class) {
 
 val fakeAiAssistantPlugin by tasks.registering(Zip::class) {
     group = "verification"
-    description = "Packages the test-only AI Assistant substitute plugin."
+    description = "Packages the test-only commit message provider substitute plugin."
     archiveBaseName.set("fake-ai-assistant-plugin")
     archiveVersion.set("0.0.1-test")
     destinationDirectory.set(layout.buildDirectory.dir("integrationTest/plugins"))
@@ -481,7 +487,8 @@ intellijPlatform {
 
     pluginVerification {
         ides {
-            create(configuredPluginVerifierIdeVersions)
+            val target = providers.gradleProperty("pluginVerifierTarget").map { listOf(it) }
+            create(target.orElse(configuredPluginVerifierIdeVersions))
         }
     }
 

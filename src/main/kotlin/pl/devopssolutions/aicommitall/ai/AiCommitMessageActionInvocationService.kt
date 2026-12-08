@@ -25,8 +25,10 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
+import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
 import java.awt.event.InputEvent
 import java.time.Duration
 
@@ -126,54 +128,24 @@ internal class AiCommitMessageActionInvoker(
         parentDataContext: DataContext,
         inputEvent: InputEvent?,
     ): AiCommitMessageActionInvocationResult {
-        val actionReference = actionDiscoveryRetry.findCommitMessageAction(
-            project = project,
-            actionFinder = actionFinder,
-        )
-        return if (actionReference == null) {
-            logger.info("AI Commit All diagnostic: AI commit message action lookup failed after bounded retry")
-            AiCommitMessageActionInvocationResult.MissingAction
-        } else {
-            invokeCommitMessageGeneration(
-                project = project,
-                workflow = workflow,
-                actionReference = actionReference,
-                parentDataContext = parentDataContext,
-                inputEvent = inputEvent,
-            )
-        }
-    }
-
-    private fun invokeCommitMessageGeneration(
-        project: Project,
-        workflow: AiCommitMessageInvocationWorkflow,
-        actionReference: AiCommitMessageActionReference,
-        parentDataContext: DataContext,
-        inputEvent: InputEvent?,
-    ): AiCommitMessageActionInvocationResult {
         val dataContext = dataContextFactory.createDataContext(
             project = project,
             workflowHandler = workflow.workflowHandler,
             workflowUi = workflow.workflowUi,
             parentDataContext = parentDataContext,
         )
+        val actionReference = actionDiscoveryRetry.findCommitMessageAction(project, actionFinder, dataContext)
+            ?: return AiCommitMessageActionInvocationResult.MissingAction
         logger.info(
             "AI Commit All diagnostic: invoking AI commit message action, " +
-                "actionId=${actionReference.actionId ?: "<none>"}, " +
-                "source=${actionReference.source}, " +
+                "actionId=${actionReference.actionId}, " +
                 "actionClass=${actionReference.action.javaClass.name}",
         )
 
-        actionSystemInvoker.invoke(
+        return actionSystemInvoker.invoke(
             actionReference = actionReference,
             dataContext = dataContext,
             inputEvent = inputEvent,
-        )
-
-        return AiCommitMessageActionInvocationResult.Invoked(
-            action = actionReference.action,
-            actionId = actionReference.actionId,
-            source = actionReference.source,
         )
     }
 
@@ -201,9 +173,13 @@ private data class AiCommitMessageInvocationWorkflow(
 internal sealed interface AiCommitMessageActionInvocationResult {
     data class Invoked(
         val action: com.intellij.openapi.actionSystem.AnAction,
-        val actionId: String?,
-        val source: AiCommitMessageActionSource,
+        val actionId: String,
+        val runningSignal: AiGenerationRunningSignal,
+        val snapshot: AiCommitMessageSnapshot,
+        val edits: ActiveCommitMessageUserEditSignal,
     ) : AiCommitMessageActionInvocationResult
+
+    data object NoCompletionSignal : AiCommitMessageActionInvocationResult
 
     data object MissingWorkflow : AiCommitMessageActionInvocationResult
 
@@ -223,11 +199,12 @@ internal class AiCommitMessageActionDiscoveryRetry(
     fun findCommitMessageAction(
         project: Project,
         actionFinder: AiCommitMessageActionFinder,
+        context: DataContext,
     ): AiCommitMessageActionReference? {
         var attemptIndex = 0
         var actionReference: AiCommitMessageActionReference? = null
         while (attemptIndex < maxAttempts && !project.isDisposed && actionReference == null) {
-            actionReference = actionFinder.findCommitMessageAction()
+            actionReference = actionFinder.findCommitMessageAction(context)
             if (actionReference == null && attemptIndex < maxAttempts - 1 && !project.isDisposed) {
                 sleeper.sleep(retryInterval)
             }
@@ -276,7 +253,7 @@ internal interface AiActionSystemInvoker {
         actionReference: AiCommitMessageActionReference,
         dataContext: DataContext,
         inputEvent: InputEvent?,
-    )
+    ): AiCommitMessageActionInvocationResult
 }
 
 internal fun interface AiInvocationDataContextFactory {
@@ -307,7 +284,7 @@ private object IntellijAiActionSystemInvoker : AiActionSystemInvoker {
         actionReference: AiCommitMessageActionReference,
         dataContext: DataContext,
         inputEvent: InputEvent?,
-    ) {
+    ): AiCommitMessageActionInvocationResult {
         val event = AnActionEvent.createEvent(
             actionReference.action,
             dataContext,
@@ -316,6 +293,42 @@ private object IntellijAiActionSystemInvoker : AiActionSystemInvoker {
             ActionUiKind.NONE,
             inputEvent,
         )
-        ActionUtil.performAction(actionReference.action, event)
+        val workflowUi = requireNotNull(VcsDataKeys.COMMIT_WORKFLOW_UI.getData(dataContext))
+        val providerRun = ProviderGenerationRun.prepare(actionReference, event, workflowUi)
+            ?: return AiCommitMessageActionInvocationResult.NoCompletionSignal
+        val messageUi = workflowUi.commitMessageUi
+        val snapshot = AiCommitMessagePreparation.prepareInitialSnapshot(
+            messageUi,
+            AiCommitAllSettings.getInstance().clearCommitMessageBeforeGeneration(),
+            dataContext,
+        )
+        val edits = CommitMessageUserEditSignalFactory.create(
+            messageUi,
+            actionReference.action.javaClass,
+            providerRun.ownsRequest,
+        )
+        var observing = false
+        return try {
+            val result = ActionUtil.performAction(actionReference.action, event)
+            if (result.isPerformed) {
+                val invocation = AiCommitMessageActionInvocationResult.Invoked(
+                    actionReference.action,
+                    actionReference.actionId,
+                    providerRun.afterDispatch(),
+                    snapshot,
+                    edits,
+                )
+                observing = true
+                invocation
+            } else {
+                Logger.getInstance(IntellijAiActionSystemInvoker::class.java).info(
+                    "AI Commit All diagnostic: native action ${actionReference.actionId} " +
+                        "returned ${result.javaClass.simpleName}",
+                )
+                AiCommitMessageActionInvocationResult.MissingAction
+            }
+        } finally {
+            if (!observing) edits.close()
+        }
     }
 }

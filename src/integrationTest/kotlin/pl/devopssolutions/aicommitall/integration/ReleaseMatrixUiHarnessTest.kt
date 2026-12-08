@@ -44,6 +44,7 @@ import com.intellij.tools.ide.starter.product.webstorm.WebStorm
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.junit.jupiter.api.fail
 import org.junit.jupiter.api.io.TempDir
 import org.kodein.di.DI
@@ -723,7 +724,7 @@ class ReleaseMatrixUiHarnessTest {
             assertEquals("release-matrix-project", project.getName())
             assertTrue(
                 utility(RemoteFakeAiAssistantProbe::class).isCommitMessageActionRegistered(),
-                "Fake AI Assistant plugin did not register Vcs.LLMCommitMessageAction.",
+                "Fake Copilot plugin did not register its commit message action.",
             )
             assertEquals(
                 "AI Commit All release matrix message",
@@ -958,7 +959,45 @@ class ReleaseMatrixUiHarnessTest {
     }
 
     @Test
-    fun missingFakeAiDependencyDisablesAiCommitAllPlugin() {
+    @EnabledIfEnvironmentVariable(named = "AICOMMITALL_TEST_REAL_AIR", matches = "true")
+    fun bundledAirGeneratesAndPushesWithoutAssistantOrCopilot() {
+        assertEquals("IU", releaseMatrixIdeProductCode())
+        assertEquals("2026.3.1", requiredSystemProperty("aicommitall.ide.version"))
+        val fixture = ReleaseMatrixGitFixtureBuilder.createCommitAndPush(tempDirectory.resolve("bundled-air"))
+        val initialHead = fixture.primaryRepository.head()
+        assertEquals(initialHead, fixture.bareRemote.remoteHead())
+        val neutralProbe = createReleaseMatrixProbePlugin(tempDirectory.resolve("air-probe.zip"))
+
+        runReleaseMatrixIdeWithFixture(
+            testName = "release-matrix-real-air",
+            fixture = fixture,
+            installFakeAiPlugin = false,
+            extraDisabledPluginIds = setOf("com.intellij.ml.llm", "com.github.copilot"),
+            extraPluginPaths = listOf(neutralProbe),
+        ) {
+            val probe = utility(RemoteReleaseMatrixProbe::class)
+            assertTrue(probe.isProviderPluginLoaded("com.intellij.air"))
+            assertFalse(probe.isProviderPluginLoaded("com.intellij.ml.llm"))
+            assertFalse(probe.isProviderPluginLoaded("com.github.copilot"))
+            assertTrue(probe.isAiCommitAllPluginEnabled())
+            val project = waitForReleaseMatrixProject()
+            waitForProjectSmart(project)
+            openToolWindow(COMMIT_TOOL_WINDOW_ID)
+            waitFor(message = "Air-only Commit control enabled", timeout = 60.seconds) {
+                probe.openCommitToolWindow(project) && probe.isAiCommitAllControlEnabled(project)
+            }
+            assertTrue(probe.activateAiCommitAllSection(project, "Push"))
+            waitFor(message = "bundled Air generated, committed and pushed", timeout = 120.seconds) {
+                fixture.primaryRepository.head() != initialHead &&
+                    fixture.bareRemote.remoteHead() == fixture.primaryRepository.head()
+            }
+            assertTrue(fixture.primaryRepository.git("log", "-1", "--format=%B").stdout.isNotBlank())
+            writeGitEvidence("bundled-air-push", fixture)
+        }
+    }
+
+    @Test
+    fun pluginLoadsWithoutAnyGenerationProvider() {
         assumeTrue(IntegrationGitCli.isAvailable(), "git executable is required for release-matrix UI fixtures")
         val fixture = ReleaseMatrixGitFixtureBuilder.createClean(tempDirectory.resolve("missing-fake-ai-dependency-fixture"))
         val probePluginPath = createReleaseMatrixProbePlugin(tempDirectory.resolve("release-matrix-probe-plugin.zip"))
@@ -967,20 +1006,14 @@ class ReleaseMatrixUiHarnessTest {
             testName = "release-matrix-ui-missing-fake-ai-dependency",
             fixture = fixture,
             installFakeAiPlugin = false,
-            extraDisabledPluginIds = setOf(FAKE_AI_ASSISTANT_PLUGIN_ID),
+            extraDisabledPluginIds = setOf("com.intellij.ml.llm", "com.intellij.air", "com.github.copilot"),
             extraPluginPaths = listOf(probePluginPath),
         ) {
             waitForReleaseMatrixProject()
             val probe = utility(RemoteReleaseMatrixProbe::class)
 
-            assertFalse(
-                probe.isAiCommitAllPluginEnabled(),
-                "AI Commit All should be disabled when the AI Assistant dependency is absent.",
-            )
-            assertFalse(
-                probe.isAiCommitAllThreeSectionActionRegistered(),
-                "AI Commit All toolbar action should not be registered when the plugin is disabled.",
-            )
+            assertTrue(probe.isAiCommitAllPluginEnabled())
+            assertTrue(probe.isAiCommitAllThreeSectionActionRegistered())
             writeGitEvidence(
                 name = "missing-fake-ai-dependency",
                 fixture = fixture,
@@ -1004,6 +1037,7 @@ class ReleaseMatrixUiHarnessTest {
     fun unavailableAiCompletionSignalStopsWithoutCommitOrPush() {
         fakeAiStopPathLeavesGitStateUnchanged(
             testNameSuffix = "unavailable-ai-signal",
+            expectFakeInvocation = false,
         ) { probe, _ ->
             probe.replaceFakeAiActionWithUnavailableSignal()
         }
@@ -1031,48 +1065,11 @@ class ReleaseMatrixUiHarnessTest {
     }
 
     @Test
-    fun unchangedPrefilledGeneratedMessageCommitsAndPushesWhenClearingIsDisabled() {
-        assumeTrue(IntegrationGitCli.isAvailable(), "git executable is required for release-matrix UI fixtures")
-        val fixture = ReleaseMatrixGitFixtureBuilder.createCommitAndPush(
-            tempDirectory.resolve("unchanged-prefilled-message-fixture"),
-        )
-        val initialCommitCount = fixture.primaryRepository.commitCount()
-        val initialRemoteHead = fixture.bareRemote.remoteHead()
-
-        runReleaseMatrixIdeWithFixture(
-            testName = "release-matrix-ui-unchanged-prefilled-message-push",
-            fixture = fixture,
-        ) {
-            val project = openReleaseMatrixCommitToolWindow()
-            val probe = utility(RemoteFakeAiAssistantProbe::class)
-            waitForGitSelectionPaths(
-                project = project,
-                expectedPaths = setOf(
-                    fixture.primaryRepository.root.resolve("modified.txt"),
-                    fixture.primaryRepository.root.resolve("push-flow.txt"),
-                ),
-            )
-            probe.setAiCompletionOptions(timeoutMillis = 5_000, checkIntervalMillis = 100)
+    fun unchangedPrefilledMessageStopsBeforeCommitOrPush() {
+        fakeAiStopPathLeavesGitStateUnchanged(testNameSuffix = "unchanged-prefilled-message") { probe, project ->
             probe.setClearCommitMessageBeforeGeneration(false)
             assertTrue(probe.setCommitMessageText(project, EXISTING_COMMIT_MESSAGE))
             probe.setFakeAiBehavior("unchanged")
-            activateAiCommitAllSection(project, "Push")
-            waitForPrimaryRepositoryCommit(
-                fixture = fixture,
-                initialCommitCount = initialCommitCount,
-                expectedMessage = EXISTING_COMMIT_MESSAGE,
-            )
-            waitFor(
-                message = "temporary bare remote receives unchanged prefilled message push",
-                timeout = 60.seconds,
-                interval = 1.seconds,
-                errorMessage = { "Remote HEAD stayed at ${fixture.bareRemote.remoteHead()}" },
-            ) {
-                fixture.bareRemote.remoteHead() != initialRemoteHead &&
-                    fixture.bareRemote.remoteHead() == fixture.primaryRepository.head()
-            }
-            assertEquals(emptyList(), fixture.primaryRepository.statusLines())
-            writeGitEvidence("unchanged-prefilled-message-push", fixture)
         }
     }
 
@@ -1565,7 +1562,10 @@ class ReleaseMatrixUiHarnessTest {
                     Files.deleteIfExists(pluginConfigurator.disabledPluginsPath)
                 }
                 pluginConfigurator
-                    .disablePlugins(RELEASE_MATRIX_DISABLED_PLUGIN_IDS + extraDisabledPluginIds)
+                    .disablePlugins(
+                        RELEASE_MATRIX_DISABLED_PLUGIN_IDS + extraDisabledPluginIds +
+                            if (installFakeAiPlugin) setOf("com.intellij.air", "com.intellij.ml.llm") else emptySet(),
+                    )
                     .apply {
                         extraPluginPaths.forEach { pluginPath -> installPluginFromPath(pluginPath) }
                         if (installFakeAiPlugin) {
@@ -1994,7 +1994,7 @@ class ReleaseMatrixUiHarnessTest {
     }
 }
 
-@Remote("pl.devopssolutions.aicommitall.integration.fakeai.FakeAiAssistantProbe", plugin = "com.intellij.ml.llm")
+@Remote("pl.devopssolutions.aicommitall.integration.fakeai.FakeAiAssistantProbe", plugin = "com.github.copilot")
 private interface RemoteFakeAiAssistantProbe : ReleaseMatrixStartupProbe {
     fun isCommitMessageActionRegistered(): Boolean
     fun primaryCommitActionsContain(actionId: String): Boolean
@@ -2044,7 +2044,12 @@ private interface RemoteFakeAiAssistantProbe : ReleaseMatrixStartupProbe {
 }
 
 @Remote("pl.devopssolutions.aicommitall.integration.fakeai.FakeAiAssistantProbe", plugin = RELEASE_MATRIX_PROBE_PLUGIN_ID)
-private interface RemoteReleaseMatrixProbe : ReleaseMatrixStartupProbe
+private interface RemoteReleaseMatrixProbe : ReleaseMatrixStartupProbe {
+    fun isProviderPluginLoaded(id: String): Boolean
+    fun openCommitToolWindow(project: Project): Boolean
+    fun isAiCommitAllControlEnabled(project: Project): Boolean
+    fun activateAiCommitAllSection(project: Project, section: String): Boolean
+}
 
 private interface ReleaseMatrixStartupProbe {
     fun openFixtureInSameWindow(path: String, projectToClose: Project?): Project?
@@ -2139,7 +2144,6 @@ private const val AI_COMMIT_ALL_PUSH_SHORTCUT_ACTION_ID = "pl.devopssolutions.ai
 private const val GENERATED_COMMIT_MESSAGE = "AI Commit All release matrix message"
 private const val EXISTING_COMMIT_MESSAGE = "Existing release matrix message"
 private const val USER_EDITED_COMMIT_MESSAGE = "User edited release matrix message"
-private const val FAKE_AI_ASSISTANT_PLUGIN_ID = "com.intellij.ml.llm"
 private const val RELEASE_MATRIX_SMOKE_TAG = "releaseMatrixSmoke"
 private const val RELEASE_MATRIX_PROBE_PLUGIN_ID = "pl.devopssolutions.aicommitall.integration.probe"
 private const val INTELLIJ_2026_2_RELEASE_LINE = "2026.2"

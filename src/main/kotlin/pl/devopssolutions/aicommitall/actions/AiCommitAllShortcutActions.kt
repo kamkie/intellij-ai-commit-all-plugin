@@ -25,6 +25,7 @@ import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
+import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionDiscoveryService
 import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
 
 internal class AiCommitAllCommitShortcutAction :
@@ -153,7 +154,8 @@ internal fun interface AiCommitAllShortcutSettingsProvider {
 internal object ProjectAiCommitAllShortcutSettingsProvider : AiCommitAllShortcutSettingsProvider {
     override fun useVcsShortcutsForAiCommitAll(): Boolean {
         val settings = AiCommitAllSettings.getInstance()
-        return settings.useVcsShortcutsForAiCommitAll()
+        return settings.useVcsShortcutsForAiCommitAll() &&
+            AiCommitMessageActionDiscoveryService.getInstance().hasRegisteredProvider()
     }
 }
 

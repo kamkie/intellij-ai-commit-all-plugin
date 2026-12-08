@@ -41,7 +41,6 @@ internal class AiCommitMessageActionInvokerTest {
         val actionReference = AiCommitMessageActionReference(
             action = TestAction(),
             actionId = "Vcs.LLMCommitMessageAction",
-            source = AiCommitMessageActionSource.KnownActionId,
         )
         val actionSystemInvoker = CapturingActionSystemInvoker()
         val project = testProxy<Project>()
@@ -60,7 +59,6 @@ internal class AiCommitMessageActionInvokerTest {
 
         val invoked = assertIs<AiCommitMessageActionInvocationResult.Invoked>(result)
         assertEquals("Vcs.LLMCommitMessageAction", invoked.actionId)
-        assertEquals(AiCommitMessageActionSource.KnownActionId, invoked.source)
         assertSame(actionReference, actionSystemInvoker.actionReference)
         assertSame(project, actionSystemInvoker.dataContext?.getData(CommonDataKeys.PROJECT))
         assertSame(workflowHandler, actionSystemInvoker.dataContext?.getData(VcsDataKeys.COMMIT_WORKFLOW_HANDLER))
@@ -72,7 +70,6 @@ internal class AiCommitMessageActionInvokerTest {
         val actionReference = AiCommitMessageActionReference(
             action = TestAction(),
             actionId = "Vcs.LLMCommitMessageAction",
-            source = AiCommitMessageActionSource.KnownActionId,
         )
         val actionSystemInvoker = CapturingActionSystemInvoker()
         val inputEvent = testInputEvent()
@@ -96,7 +93,6 @@ internal class AiCommitMessageActionInvokerTest {
         val actionReference = AiCommitMessageActionReference(
             action = TestAction(),
             actionId = "Vcs.LLMCommitMessageAction",
-            source = AiCommitMessageActionSource.KnownActionId,
         )
         val actionFinder = SequenceActionFinder(null, actionReference)
         val actionSystemInvoker = CapturingActionSystemInvoker()
@@ -123,7 +119,6 @@ internal class AiCommitMessageActionInvokerTest {
         val actionReference = AiCommitMessageActionReference(
             action = TestAction(),
             actionId = "Vcs.LLMGenerateCommitMessageAction",
-            source = AiCommitMessageActionSource.ActionIdPrefix,
         )
         val actionFinder = SequenceActionFinder(null, actionReference)
         val actionSystemInvoker = CapturingActionSystemInvoker()
@@ -141,7 +136,6 @@ internal class AiCommitMessageActionInvokerTest {
 
         val invoked = assertIs<AiCommitMessageActionInvocationResult.Invoked>(result)
         assertEquals("Vcs.LLMGenerateCommitMessageAction", invoked.actionId)
-        assertEquals(AiCommitMessageActionSource.ActionIdPrefix, invoked.source)
         assertEquals(2, actionFinder.callCount)
         assertSame(actionReference, actionSystemInvoker.actionReference)
     }
@@ -151,7 +145,6 @@ internal class AiCommitMessageActionInvokerTest {
         val actionReference = AiCommitMessageActionReference(
             action = TestAction(),
             actionId = "Vcs.GeneratedCommitMessageFallback",
-            source = AiCommitMessageActionSource.PresentationText,
         )
         val actionFinder = SequenceActionFinder(null, actionReference)
         val actionSystemInvoker = CapturingActionSystemInvoker()
@@ -169,7 +162,6 @@ internal class AiCommitMessageActionInvokerTest {
 
         val invoked = assertIs<AiCommitMessageActionInvocationResult.Invoked>(result)
         assertEquals("Vcs.GeneratedCommitMessageFallback", invoked.actionId)
-        assertEquals(AiCommitMessageActionSource.PresentationText, invoked.source)
         assertEquals(2, actionFinder.callCount)
         assertSame(actionReference, actionSystemInvoker.actionReference)
     }
@@ -179,7 +171,6 @@ internal class AiCommitMessageActionInvokerTest {
         val lateActionReference = AiCommitMessageActionReference(
             action = TestAction(),
             actionId = "Vcs.LLMCommitMessageAction",
-            source = AiCommitMessageActionSource.KnownActionId,
         )
         val actionFinder = SequenceActionFinder(
             null,
@@ -237,7 +228,6 @@ internal class AiCommitMessageActionInvokerTest {
             AiCommitMessageActionReference(
                 action = TestAction(),
                 actionId = "Vcs.LLMCommitMessageAction",
-                source = AiCommitMessageActionSource.KnownActionId,
             ),
         )
         val actionSystemInvoker = CapturingActionSystemInvoker()
@@ -284,7 +274,7 @@ internal class AiCommitMessageActionInvokerTest {
     ) : AiCommitMessageActionFinder {
         var callCount = 0
 
-        override fun findCommitMessageAction(event: AnActionEvent?): AiCommitMessageActionReference? {
+        override fun findCommitMessageAction(context: DataContext): AiCommitMessageActionReference? {
             callCount++
             return actionReference
         }
@@ -295,7 +285,7 @@ internal class AiCommitMessageActionInvokerTest {
     ) : AiCommitMessageActionFinder {
         var callCount = 0
 
-        override fun findCommitMessageAction(event: AnActionEvent?): AiCommitMessageActionReference? {
+        override fun findCommitMessageAction(context: DataContext): AiCommitMessageActionReference? {
             val actionReference = actionReferences.getOrElse(callCount) { actionReferences.lastOrNull() }
             callCount++
             return actionReference
@@ -311,10 +301,17 @@ internal class AiCommitMessageActionInvokerTest {
             actionReference: AiCommitMessageActionReference,
             dataContext: DataContext,
             inputEvent: InputEvent?,
-        ) {
+        ): AiCommitMessageActionInvocationResult {
             this.actionReference = actionReference
             this.dataContext = dataContext
             this.inputEvent = inputEvent
+            return AiCommitMessageActionInvocationResult.Invoked(
+                actionReference.action,
+                actionReference.actionId,
+                AiGenerationRunningSignal { AiGenerationRunningState.Unavailable },
+                AiCommitMessageSnapshot(""),
+                ActiveCommitMessageUserEditSignal.NotEdited,
+            )
         }
     }
 

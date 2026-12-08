@@ -58,8 +58,7 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val result = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = progressIndicator(false)),
+            invocation = testInvocation(commitMessageUi, progressIndicator = progressIndicator(false)),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(),
         ).get(2, TimeUnit.SECONDS)
@@ -79,8 +78,7 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val result = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = progressIndicator(true, false)),
+            invocation = testInvocation(commitMessageUi, progressIndicator = progressIndicator(true, false)),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(stoppedSignalGracePeriod = Duration.ZERO),
         ).get(2, TimeUnit.SECONDS)
@@ -100,8 +98,7 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val result = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = "not a progress indicator"),
+            invocation = testInvocation(commitMessageUi, progressIndicator = "not a progress indicator"),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(stoppedSignalGracePeriod = Duration.ZERO),
         ).get(2, TimeUnit.SECONDS)
@@ -120,8 +117,7 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val result = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = progressIndicator(false)),
+            invocation = testInvocation(commitMessageUi, progressIndicator = progressIndicator(false)),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(timeout = Duration.ofMillis(1)),
         ).get(2, TimeUnit.SECONDS)
@@ -141,8 +137,7 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val future = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = progressIndicator(false)),
+            invocation = testInvocation(commitMessageUi, progressIndicator = progressIndicator(false)),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(),
         )
@@ -302,11 +297,14 @@ internal class AiGenerationCompletionServiceTest {
     }
 
     private fun testInvocation(
+        ui: CommitMessageUi,
         progressIndicator: Any?,
     ): AiCommitMessageActionInvocationResult.Invoked = AiCommitMessageActionInvocationResult.Invoked(
         action = TestAction(progressIndicator),
         actionId = "Vcs.LLMCommitMessageAction",
-        source = AiCommitMessageActionSource.KnownActionId,
+        runningSignal = ReflectiveActionProgressRunningSignal(TestAction(progressIndicator)),
+        snapshot = AiCommitMessageSnapshot("old message"),
+        edits = CommitMessageUserEditSignalFactory.create(ui),
     )
 
     private fun progressIndicator(vararg runningStates: Boolean): ProgressIndicator {

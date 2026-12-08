@@ -30,17 +30,37 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 
 internal object CommitMessageUserEditSignalFactory {
-    fun create(commitMessageUi: CommitMessageUi): ActiveCommitMessageUserEditSignal {
+    fun create(
+        commitMessageUi: CommitMessageUi,
+        providerAction: Class<*>? = null,
+        ownsRequest: () -> Boolean = { true },
+    ): ActiveCommitMessageUserEditSignal {
         val document = CommitMessageUiAccessors.editorDocument(commitMessageUi)
         val component = CommitMessageUiAccessors.editorComponent(commitMessageUi)
-        return if (document != null && component != null) {
-            DocumentCommitMessageUserEditSignal(
-                document = document,
-                detector = AwtCommitMessageUserEditDetector(component),
-            )
-        } else {
-            ActiveCommitMessageUserEditSignal.NotEdited
+        if (document == null || component == null) {
+            return if (providerAction == null) {
+                ActiveCommitMessageUserEditSignal.NotEdited
+            } else {
+                ActiveCommitMessageUserEditSignal.Unobservable
+            }
         }
+        val editorInput = AwtCommitMessageUserEditDetector(component)
+        val detector = if (providerAction == null) {
+            editorInput
+        } else {
+            CommitMessageUserEditDetector {
+                editorInput.isUserEditEventInProgress() || !ownsRequest() || !isProviderWrite(providerAction)
+            }
+        }
+        return DocumentCommitMessageUserEditSignal(document, detector)
+    }
+
+    private fun isProviderWrite(action: Class<*>): Boolean = Thread.currentThread().stackTrace.any { frame ->
+        val actionWrite = frame.className == action.name || frame.className.startsWith(action.name + "$")
+        // Air writes through its draft object. Copilot writes in its action coroutine.
+        val airDraftWrite = action.name.startsWith("com.intellij.air.vcs.commit.") &&
+            frame.className.startsWith("com.intellij.air.vcs.commit.CommitMessageDraftState")
+        actionWrite || airDraftWrite
     }
 }
 
@@ -50,6 +70,11 @@ internal interface ActiveCommitMessageUserEditSignal :
     override fun close()
 
     companion object {
+        val Unobservable = object : ActiveCommitMessageUserEditSignal {
+            override fun isUserEdited(): Boolean = true
+            override fun close() = Unit
+        }
+
         val NotEdited: ActiveCommitMessageUserEditSignal =
             object : ActiveCommitMessageUserEditSignal {
                 override fun isUserEdited(): Boolean = false

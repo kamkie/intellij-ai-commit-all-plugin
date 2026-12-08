@@ -22,10 +22,13 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.actionSystem.ex.CustomComponentAction
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vcs.VcsDataKeys
+import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionDiscoveryService
+import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionInvocationContextFactory
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityPhase
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityStateService
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelectionService
@@ -69,7 +72,7 @@ internal class AiCommitAllThreeSectionAction(
         presentation: Presentation,
         place: String,
     ): JComponent {
-        AiCommitAllCommitToolbarCustomizer.removeStandardCommitAndPushAction()
+        AiCommitAllCommitToolbarCustomizer.updateStandardCommitAndPushAction()
         lateinit var control: AiCommitAllThreeSectionControl
         control = AiCommitAllThreeSectionControl { section, inputEvent ->
             val dataContext = DataManager.getInstance().getDataContext(control)
@@ -88,6 +91,7 @@ internal class AiCommitAllThreeSectionAction(
         component: JComponent,
         presentation: Presentation,
     ) {
+        AiCommitAllCommitToolbarCustomizer.updateStandardCommitAndPushAction()
         val control = component as? AiCommitAllThreeSectionControl ?: return
         control.updateState(presentation.getClientProperty(CONTROL_STATE_KEY) ?: AiCommitAllControlState.Hidden)
     }
@@ -260,6 +264,16 @@ internal object ProjectAiCommitAllWorkflowAvailabilityProvider : AiCommitAllWork
                 AiCommitAllWorkflowAvailabilityPolicy.availability(
                     mode = mode,
                     hasCommittableContent = selection.hasCommittableContent,
+                    providerAvailable = {
+                        val discovery = AiCommitMessageActionDiscoveryService.getInstance()
+                        if (ApplicationManager.getApplication().isDispatchThread) {
+                            val context = AiCommitMessageActionInvocationContextFactory
+                                .createDataContext(project, workflowHandler, workflowUi, dataContext)
+                            discovery.findCommitMessageAction(context) != null
+                        } else {
+                            discovery.hasRegisteredProvider()
+                        }
+                    },
                     canExecuteCommit = { executionService.canExecuteCommit(workflowHandler) },
                     canExecuteCommitAndPush = { executionService.canExecuteCommitAndPush(workflowHandler) },
                     hasOutgoingCommitsToPush = {
@@ -275,12 +289,15 @@ internal object AiCommitAllWorkflowAvailabilityPolicy {
     fun availability(
         mode: AiCommitAllWorkflowMode,
         hasCommittableContent: Boolean,
+        providerAvailable: () -> Boolean = { true },
         canExecuteCommit: () -> Boolean,
         canExecuteCommitAndPush: () -> Boolean,
         hasOutgoingCommitsToPush: () -> Boolean,
     ): AiCommitAllWorkflowActionAvailability {
         val canExecute = if (!hasCommittableContent) {
             mode == AiCommitAllWorkflowMode.Push && hasOutgoingCommitsToPush()
+        } else if (!providerAvailable()) {
+            false
         } else {
             when (mode) {
                 AiCommitAllWorkflowMode.Ai -> true

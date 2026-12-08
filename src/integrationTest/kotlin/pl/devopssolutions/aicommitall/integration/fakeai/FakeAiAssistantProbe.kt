@@ -136,7 +136,7 @@ object FakeAiAssistantProbe {
     }
 
     @JvmStatic
-    fun isCommitMessageActionRegistered(): Boolean = ActionManager.getInstance().getAction("Vcs.LLMCommitMessageAction") != null
+    fun isCommitMessageActionRegistered(): Boolean = ActionManager.getInstance().getAction("copilot.git.commit.button") != null
 
     @JvmStatic
     fun openFixtureInSameWindow(path: String, projectToClose: Project?): Project? = runOnEdt {
@@ -186,6 +186,9 @@ object FakeAiAssistantProbe {
         }
         return settled
     }
+
+    @JvmStatic
+    fun isProviderPluginLoaded(id: String): Boolean = PluginManagerCore.isLoaded(PluginId.getId(id))
 
     @JvmStatic
     fun isAiCommitAllPluginEnabled(): Boolean = PluginManagerCore.isLoaded(PluginId.getId(AI_COMMIT_ALL_PLUGIN_ID))
@@ -382,8 +385,8 @@ object FakeAiAssistantProbe {
 
     @JvmStatic
     fun generatedCommitMessageThroughDataContext(): String {
-        val action = requireNotNull(ActionManager.getInstance().getAction("Vcs.LLMCommitMessageAction")) {
-            "Vcs.LLMCommitMessageAction is not registered."
+        val action = requireNotNull(ActionManager.getInstance().getAction("copilot.git.commit.button")) {
+            "copilot.git.commit.button is not registered."
         }
         val document = EditorFactory.getInstance().createDocument("")
         val commitMessageControl = CapturingCommitMessageControl()
@@ -1191,7 +1194,7 @@ object FakeAiAssistantProbe {
     private const val FAKE_GENERATION_POLL_MILLIS = 100L
     private const val DEFAULT_AI_COMPLETION_TIMEOUT_MILLIS = 30_000L
     private const val DEFAULT_AI_COMPLETION_CHECK_INTERVAL_MILLIS = 500L
-    private const val FAKE_AI_ACTION_ID = "Vcs.LLMCommitMessageAction"
+    private const val FAKE_AI_ACTION_ID = "copilot.git.commit.button"
     private const val USER_EDIT_SENTINEL_KEY = '\u001D'
     private val LICENSE_RESTART_SOURCES = setOf(
         PLATFORM_LICENSE_RESTART_SOURCE,

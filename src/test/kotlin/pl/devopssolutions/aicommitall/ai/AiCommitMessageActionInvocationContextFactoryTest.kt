@@ -68,7 +68,6 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
                 actionReference = AiCommitMessageActionReference(
                     action = action,
                     actionId = "Vcs.LLMCommitMessageAction",
-                    source = AiCommitMessageActionSource.KnownActionId,
                 ),
                 project = testProxy(),
                 workflowHandler = testProxy(),

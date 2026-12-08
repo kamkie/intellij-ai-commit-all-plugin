@@ -16,18 +16,35 @@
 package pl.devopssolutions.aicommitall.actions
 
 import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
+import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionDiscoveryService
 
 internal class AiCommitAllCommitToolbarStartupActivity : ProjectActivity {
     override suspend fun execute(project: Project) {
-        AiCommitAllCommitToolbarCustomizer.removeStandardCommitAndPushAction()
+        AiCommitAllCommitToolbarCustomizer.updateStandardCommitAndPushAction()
     }
 }
 
 internal object AiCommitAllCommitToolbarCustomizer {
+    private var removedAction: AnAction? = null
+
+    fun updateStandardCommitAndPushAction() {
+        val manager = defaultActionManager() ?: return
+        val group = manager.getAction(PRIMARY_COMMIT_ACTIONS_GROUP_ID) as? DefaultActionGroup ?: return
+        if (AiCommitMessageActionDiscoveryService.getInstance().hasRegisteredProvider()) {
+            removeStandardCommitAndPushAction(manager)
+        } else {
+            removedAction?.let { action ->
+                if (group.getChildren(manager).none { it === action }) group.add(action)
+                removedAction = null
+            }
+        }
+    }
+
     fun removeStandardCommitAndPushAction(actionManager: ActionManager? = defaultActionManager()) {
         if (actionManager == null) {
             return
@@ -40,7 +57,10 @@ internal object AiCommitAllCommitToolbarCustomizer {
             .filter { action ->
                 action == commitAndPushAction || actionManager.getId(action) == IDE_COMMIT_AND_PUSH_ACTION_ID
             }
-            .forEach { action -> primaryCommitActions.remove(action, actionManager) }
+            .forEach { action ->
+                removedAction = action
+                primaryCommitActions.remove(action, actionManager)
+            }
     }
 
     private fun defaultActionManager(): ActionManager? {

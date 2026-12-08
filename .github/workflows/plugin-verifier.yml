@@ -40,4 +40,4 @@ jobs:
           validate-wrappers: true
 
       - name: Run Plugin Verifier
-        run: ./gradlew verifyPlugin -PpluginVerifierIdeVersions=${{ matrix.ide }}
+        run: ./gradlew verifyPlugin -PpluginVerifierTarget=${{ matrix.ide }}

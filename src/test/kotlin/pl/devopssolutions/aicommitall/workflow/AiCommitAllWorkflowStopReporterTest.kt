@@ -82,7 +82,7 @@ internal class AiCommitAllWorkflowStopReporterTest {
             listOf(
                 WarningNotification(
                     title = "AI Commit All",
-                    content = "AI Assistant finished without producing a commit message. " +
+                    content = "The selected provider finished without producing a commit message. " +
                         "Repeat the action; very large changes are a known trigger for AI generation giving up.",
                 ),
             ),

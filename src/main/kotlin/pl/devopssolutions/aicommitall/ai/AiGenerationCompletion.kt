@@ -41,28 +41,23 @@ internal class AiGenerationCompletionService {
     }
 
     fun awaitCompletionAsync(
-        snapshot: AiCommitMessageSnapshot,
         invocation: AiCommitMessageActionInvocationResult.Invoked,
         commitMessageUi: CommitMessageUi,
         options: AiGenerationCompletionOptions = AiCommitAllSettings.getInstance().completionOptions(),
-    ): CompletableFuture<AiGenerationCompletionResult> {
-        val userEditSignal = CommitMessageUserEditSignalFactory.create(commitMessageUi)
-
-        return CompletableFuture.supplyAsync(
-            {
-                userEditSignal.use {
-                    observer.awaitCompletion(
-                        snapshot = snapshot,
-                        messageReader = CommitMessageUiReader(commitMessageUi),
-                        runningSignal = ReflectiveActionProgressRunningSignal(invocation.action),
-                        userEditSignal = it,
-                        options = options,
-                    )
-                }
-            },
-            JobScheduler.getScheduler(),
-        )
-    }
+    ): CompletableFuture<AiGenerationCompletionResult> = CompletableFuture.supplyAsync(
+        {
+            invocation.edits.use {
+                observer.awaitCompletion(
+                    snapshot = invocation.snapshot,
+                    messageReader = CommitMessageUiReader(commitMessageUi),
+                    runningSignal = invocation.runningSignal,
+                    userEditSignal = it,
+                    options = options,
+                )
+            }
+        },
+        JobScheduler.getScheduler(),
+    )
 
     companion object {
         fun getInstance(project: Project): AiGenerationCompletionService = project.service()
@@ -215,10 +210,6 @@ internal class AiGenerationCompletionObserver(
         return isNotBlank() && this != originalMessage
     }
 
-    private fun String.isAcceptableUnchangedMessage(snapshot: AiCommitMessageSnapshot): Boolean = isNotBlank() &&
-        this == snapshot.originalMessage &&
-        snapshot.acceptUnchangedPrefilledMessage
-
     private fun isStableStoppedSignal(
         stoppedWithUnusableMessageAtMillis: Long?,
         options: AiGenerationCompletionOptions,
@@ -254,12 +245,6 @@ internal class AiGenerationCompletionObserver(
         currentMessage: String,
     ): AiGenerationCompletionResult = when {
         currentMessage.isBlank() -> AiGenerationCompletionResult.EmptyMessage
-
-        currentMessage.isAcceptableUnchangedMessage(snapshot) -> AiGenerationCompletionResult.Completed(
-            originalMessage = snapshot.originalMessage,
-            generatedMessage = currentMessage,
-            evidence = AiGenerationCompletionEvidence.ActionNoLongerRunningAndUnchangedPrefilledMessage,
-        )
 
         currentMessage == snapshot.originalMessage -> AiGenerationCompletionResult.UnchangedMessage(currentMessage)
 
@@ -334,15 +319,12 @@ private object IntelliJAiGenerationCompletionDiagnostics : AiGenerationCompletio
 
 internal data class AiCommitMessageSnapshot(
     val originalMessage: String,
-    val acceptUnchangedPrefilledMessage: Boolean = false,
 ) {
     companion object {
         fun capture(
             commitMessageUi: CommitMessageUi,
-            acceptUnchangedPrefilledMessage: Boolean = false,
         ): AiCommitMessageSnapshot = AiCommitMessageSnapshot(
             originalMessage = commitMessageUi.text,
-            acceptUnchangedPrefilledMessage = acceptUnchangedPrefilledMessage,
         )
     }
 }
@@ -394,7 +376,6 @@ internal sealed interface AiGenerationCompletionResult {
 
 internal enum class AiGenerationCompletionEvidence {
     ActionNoLongerRunningAndMessageChanged,
-    ActionNoLongerRunningAndUnchangedPrefilledMessage,
 }
 
 internal fun interface AiCommitMessageReader {
@@ -456,7 +437,7 @@ private object EdtCommitMessageUiTextAccess : CommitMessageUiTextAccess {
     }
 }
 
-internal interface AiGenerationRunningSignal {
+internal fun interface AiGenerationRunningSignal {
     fun state(): AiGenerationRunningState
 }
 
