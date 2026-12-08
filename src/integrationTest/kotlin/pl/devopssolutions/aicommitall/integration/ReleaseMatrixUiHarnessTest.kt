@@ -986,6 +986,10 @@ class ReleaseMatrixUiHarnessTest {
             val project = waitForReleaseMatrixProject()
             waitForProjectSmart(project)
             openToolWindow(COMMIT_TOOL_WINDOW_ID)
+            val airAgent = utility(RemoteLiveAirTestAgent::class)
+            waitFor(message = "configured Air agent authenticated and ready for generation", timeout = 2.minutes) {
+                airAgent.ready(project)
+            }
             waitFor(message = "Air-only Commit control enabled", timeout = 60.seconds) {
                 probe.openCommitToolWindow(project) && probe.isAiCommitAllControlEnabled(project)
             }
@@ -2058,6 +2062,11 @@ private interface RemoteReleaseMatrixProbe : ReleaseMatrixStartupProbe {
     fun openCommitToolWindow(project: Project): Boolean
     fun isAiCommitAllControlEnabled(project: Project): Boolean
     fun activateAiCommitAllSection(project: Project, section: String): Boolean
+}
+
+@Remote("pl.devopssolutions.aicommitall.integration.fakeai.LiveAirTestAgent", plugin = RELEASE_MATRIX_PROBE_PLUGIN_ID)
+private interface RemoteLiveAirTestAgent {
+    fun ready(project: Project): Boolean
 }
 
 private interface ReleaseMatrixStartupProbe {
