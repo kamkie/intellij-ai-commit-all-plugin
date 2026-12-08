@@ -24,6 +24,31 @@ import kotlin.test.assertTrue
 
 internal class ProviderGenerationRunTest {
     @Test
+    fun `a synchronous provider write binds the exact job before dispatch returns`() {
+        var current: Job? = null
+        val prepared = requireNotNull(ProviderGenerationRun.captureIdleJob { current })
+        assertFalse(prepared.ownsRequest())
+        val original = Job()
+        current = original
+        assertTrue(prepared.ownsRequest())
+        original.complete()
+        current = null
+        assertEquals(AiGenerationRunningState.NotRunning, prepared.afterDispatch().state())
+        assertFalse(prepared.ownsRequest())
+    }
+
+    @Test
+    fun `replacing the inline writer job before dispatch returns rejects the invocation`() {
+        var current: Job? = null
+        val prepared = requireNotNull(ProviderGenerationRun.captureIdleJob { current })
+        current = Job()
+        assertTrue(prepared.ownsRequest())
+        current = Job()
+        assertEquals(AiGenerationRunningState.Unavailable, prepared.afterDispatch().state())
+        assertFalse(prepared.ownsRequest())
+    }
+
+    @Test
     fun `only a fresh job for this owner authorizes its own edits and completion`() {
         var current: Job? = null
         val prepared = requireNotNull(ProviderGenerationRun.captureIdleJob { current })

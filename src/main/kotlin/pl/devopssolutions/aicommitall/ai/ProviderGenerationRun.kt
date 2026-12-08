@@ -89,22 +89,32 @@ internal object ProviderGenerationRun {
     internal fun captureIdleJob(current: () -> Job?): Prepared? {
         if (current() != null) return null
         var bound: Job? = null
+        var dispatchReturned = false
         return Prepared(afterDispatch = {
-            val job = current()
+            dispatchReturned = true
+            val active = current()
+            val job = if (bound != null && active != null && active !== bound) null else bound ?: active
             bound = job
             if (job == null) {
                 logger.info("AI Commit All diagnostic: native action returned without a generation job")
                 unavailable
             } else {
-                AiGenerationRunningSignal {
-                    when {
-                        job.isCancelled -> AiGenerationRunningState.Unavailable
-                        !job.isCompleted -> AiGenerationRunningState.Running
-                        current()?.let { it !== job } == true -> AiGenerationRunningState.Unavailable
-                        else -> AiGenerationRunningState.NotRunning
-                    }
-                }
+                completionSignal(job, current)
             }
-        }, ownsRequest = { bound != null && current() === bound })
+        }, ownsRequest = {
+            val active = current()
+            // Native coroutines may write inline after registration but before actionPerformed returns.
+            if (!dispatchReturned && bound == null) bound = active
+            active != null && active === bound
+        })
+    }
+
+    private fun completionSignal(job: Job, current: () -> Job?) = AiGenerationRunningSignal {
+        when {
+            job.isCancelled -> AiGenerationRunningState.Unavailable
+            !job.isCompleted -> AiGenerationRunningState.Running
+            current()?.let { it !== job } == true -> AiGenerationRunningState.Unavailable
+            else -> AiGenerationRunningState.NotRunning
+        }
     }
 }
