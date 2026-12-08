@@ -37,7 +37,6 @@ import com.intellij.ide.starter.project.LocalProjectInfo
 import com.intellij.ide.starter.project.NoProject
 import com.intellij.ide.starter.runner.Starter
 import com.intellij.ide.starter.utils.PortUtil
-import com.intellij.platform.testFramework.teamCity.TeamCityReporter
 import com.intellij.tools.ide.starter.product.idea.ultimate.IdeaUltimate
 import com.intellij.tools.ide.starter.product.pycharm.PyCharm
 import com.intellij.tools.ide.starter.product.webstorm.WebStorm
@@ -55,6 +54,7 @@ import pl.devopssolutions.aicommitall.integration.fixtures.IntegrationGitCli
 import pl.devopssolutions.aicommitall.integration.fixtures.ReleaseMatrixGitFixture
 import pl.devopssolutions.aicommitall.integration.fixtures.ReleaseMatrixGitFixtureBuilder
 import java.io.File
+import java.lang.reflect.Proxy
 import java.net.InetAddress
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -74,6 +74,24 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+// Starter 263 added metadata to the six-argument 262 reporter after the failure details.
+private fun releaseMatrixCiServer(): CIServer = Proxy.newProxyInstance(
+    CIServer::class.java.classLoader,
+    arrayOf(CIServer::class.java),
+) { _, method, args ->
+    if (method.name == "reportTestFailure") {
+        val testName = args[0] as String
+        val message = args[1] as String
+        val details = args[2] as String
+        if (!isIntellij2026Point2KnownError(System.getProperty("aicommitall.ide.version"), testName, details)) {
+            fail { "$testName failed: $message\n$details" }
+        }
+        null
+    } else {
+        method.invoke(NoCIServer, *args.orEmpty())
+    }
+} as CIServer
+
 class ReleaseMatrixUiHarnessTest {
     @TempDir
     lateinit var tempDirectory: Path
@@ -82,27 +100,7 @@ class ReleaseMatrixUiHarnessTest {
         di = DI {
             extend(di)
             bindSingleton<CIServer>(overrides = true) {
-                object : CIServer by NoCIServer {
-                    override fun reportTestFailure(
-                        testName: String,
-                        message: String,
-                        details: String,
-                        linkToLogs: String?,
-                        kind: TeamCityReporter.SyntheticTestKind,
-                        generifyTestName: Boolean,
-                    ) {
-                        if (
-                            isIntellij2026Point2KnownError(
-                                ideVersion = System.getProperty("aicommitall.ide.version"),
-                                testName = testName,
-                                details = details,
-                            )
-                        ) {
-                            return
-                        }
-                        fail { "$testName failed: $message\n$details" }
-                    }
-                }
+                releaseMatrixCiServer()
             }
         }
     }
