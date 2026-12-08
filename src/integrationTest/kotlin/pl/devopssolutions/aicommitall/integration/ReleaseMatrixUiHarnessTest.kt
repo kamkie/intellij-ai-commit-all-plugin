@@ -726,7 +726,7 @@ class ReleaseMatrixUiHarnessTest {
             )
             assertEquals(
                 "AI Commit All release matrix message",
-                utility(RemoteFakeAiAssistantProbe::class).generatedCommitMessageThroughDataContext(),
+                utility(RemoteFakeAiAssistantProbe::class).generatedCommitMessageThroughDataContext(project),
             )
         }
     }
@@ -2011,7 +2011,7 @@ private interface RemoteFakeAiAssistantProbe : ReleaseMatrixStartupProbe {
         outputDirectory: String,
     ): List<String>
 
-    fun generatedCommitMessageThroughDataContext(): String
+    fun generatedCommitMessageThroughDataContext(project: Project): String
     fun registeredKeyboardShortcutText(actionId: String): String?
     fun setUseVcsShortcutsForAiCommitAll(enabled: Boolean)
     fun useVcsShortcutsForAiCommitAll(): Boolean

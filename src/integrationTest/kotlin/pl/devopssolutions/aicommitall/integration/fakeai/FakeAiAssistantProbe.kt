@@ -384,13 +384,14 @@ object FakeAiAssistantProbe {
     }
 
     @JvmStatic
-    fun generatedCommitMessageThroughDataContext(): String {
+    fun generatedCommitMessageThroughDataContext(project: Project): String {
         val action = requireNotNull(ActionManager.getInstance().getAction("copilot.git.commit.button")) {
             "copilot.git.commit.button is not registered."
         }
         val document = EditorFactory.getInstance().createDocument("")
         val commitMessageControl = CapturingCommitMessageControl()
         val dataContext = SimpleDataContext.builder()
+            .add(CommonDataKeys.PROJECT, project)
             .add(VcsDataKeys.COMMIT_MESSAGE_DOCUMENT, document)
             .add(VcsDataKeys.COMMIT_MESSAGE_CONTROL, commitMessageControl)
             .build()
