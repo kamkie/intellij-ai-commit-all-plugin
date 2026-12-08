@@ -218,6 +218,33 @@ internal class AiCommitAllWorkflowRunnerTest {
     }
 
     @Test
+    fun `Assistant draft requires one manual commit notice only for Commit and Push`() {
+        for (mode in AiCommitAllWorkflowMode.entries) {
+            val dependencies = CapturingWorkflowDependencies(
+                aiGenerationResult = AiCommitAllAiGenerationResult.AwaitingCompletion(
+                    CompletableFuture.completedFuture(AiGenerationCompletionResult.NoCompletionSignal("draft")),
+                    manualCommitRequired = true,
+                ),
+            )
+            val result = runner(dependencies).start(mode, testDataContext()).join()
+            val manualCommit = AiCommitAllWorkflowStopReason.AssistantRequiresManualCommit
+            val expected = if (mode == AiCommitAllWorkflowMode.Ai) {
+                AiCommitAllWorkflowResult.Started
+            } else {
+                AiCommitAllWorkflowResult.Stopped(manualCommit)
+            }
+            assertEquals(expected, result)
+            assertEquals(0, dependencies.commitCallCount)
+            assertEquals(
+                if (mode == AiCommitAllWorkflowMode.Ai) 0 else 1,
+                dependencies.events.count {
+                    it == "stop:${manualCommit.name}"
+                },
+            )
+        }
+    }
+
+    @Test
     fun `workflow maps unusable AI completion results to stop reasons without execution`() {
         val cases = listOf(
             AiGenerationCompletionResult.Timeout(Duration.ofSeconds(5), "draft") to

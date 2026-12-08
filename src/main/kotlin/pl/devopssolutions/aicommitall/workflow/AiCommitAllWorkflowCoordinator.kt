@@ -34,6 +34,7 @@ import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionResult
 import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionService
 import pl.devopssolutions.aicommitall.ai.GeneratedMessageChangedException
 import pl.devopssolutions.aicommitall.ai.GeneratedMessageGuard
+import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import pl.devopssolutions.aicommitall.vcs.GitOutgoingCommitsService
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushService
@@ -264,14 +265,14 @@ internal class AiCommitAllWorkflowRunner(
                             stopped(AiCommitAllWorkflowStopReason.AiCompletionFailed)
                         } else {
                             logger.info(
-                                "AI Commit All diagnostic: AI completion result, " +
-                                    "mode=$mode, result=${completionResult.diagnosticName()}",
+                                "AI Commit All diagnostic: mode=$mode, completion=${completionResult.diagnosticName()}",
                             )
                             completeAfterAiGeneration(
                                 mode = mode,
                                 workflowHandler = workflowHandler,
                                 selection = selection,
                                 completionResult = completionResult,
+                                manualCommitRequired = generationResult.manualCommitRequired,
                                 activity = activity,
                             )
                         }
@@ -296,6 +297,7 @@ internal class AiCommitAllWorkflowRunner(
         workflowHandler: CommitWorkflowHandler,
         selection: GitChangeSelection,
         completionResult: AiGenerationCompletionResult,
+        manualCommitRequired: Boolean,
         activity: AiCommitAllWorkflowActivity,
     ): CompletableFuture<AiCommitAllWorkflowResult> = when (completionResult) {
         is AiGenerationCompletionResult.Completed ->
@@ -313,7 +315,14 @@ internal class AiCommitAllWorkflowRunner(
             stopped(AiCommitAllWorkflowStopReason.UnchangedMessage)
 
         is AiGenerationCompletionResult.NoCompletionSignal ->
-            stopped(AiCommitAllWorkflowStopReason.NoCompletionSignal)
+            when {
+                !manualCommitRequired -> stopped(AiCommitAllWorkflowStopReason.NoCompletionSignal)
+
+                mode == AiCommitAllWorkflowMode.Ai ->
+                    CompletableFuture.completedFuture(AiCommitAllWorkflowResult.Started)
+
+                else -> stopped(AiCommitAllWorkflowStopReason.AssistantRequiresManualCommit)
+            }
 
         is AiGenerationCompletionResult.UserEditedMessage ->
             stopped(AiCommitAllWorkflowStopReason.UserEditedMessage)
@@ -570,6 +579,7 @@ internal interface AiCommitAllWorkflowDependencies {
 internal sealed interface AiCommitAllAiGenerationResult {
     data class AwaitingCompletion(
         val completion: CompletableFuture<AiGenerationCompletionResult>,
+        val manualCommitRequired: Boolean = false,
     ) : AiCommitAllAiGenerationResult
 
     data class Stopped(
@@ -654,6 +664,8 @@ private class ProjectAiCommitAllWorkflowDependencies(private val project: Projec
                         invocation = invocation,
                         commitMessageUi = workflowUi.commitMessageUi,
                     ),
+                    manualCommitRequired = invocation.actionId != CommitMessageProvider.Air.actionId &&
+                        invocation.actionId != CommitMessageProvider.Copilot.actionId,
                 )
 
             AiCommitMessageActionInvocationResult.NoCompletionSignal ->
@@ -745,6 +757,7 @@ internal enum class AiCommitAllWorkflowStopReason {
     EmptyMessage,
     UnchangedMessage,
     NoCompletionSignal,
+    AssistantRequiresManualCommit,
     UserEditedMessage,
     CommitExecutionUnavailable,
     PushExecutionUnavailable,

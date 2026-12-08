@@ -40,6 +40,13 @@ internal class WorkflowStopReporter(
 ) {
     fun report(reason: AiCommitAllWorkflowStopReason) {
         when (reason) {
+            AiCommitAllWorkflowStopReason.AssistantRequiresManualCommit ->
+                notifier.warning(
+                    title = AiCommitAllSettings.DISPLAY_NAME,
+                    content = "AI Assistant cannot confirm completion. " +
+                        "Review the message in the Commit window and commit manually.",
+                )
+
             AiCommitAllWorkflowStopReason.EmptySelection ->
                 notifier.warning(
                     title = VcsBundle.message("commit.dialog.no.changes.detected.title"),
