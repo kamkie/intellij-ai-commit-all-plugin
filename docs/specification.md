@@ -59,7 +59,7 @@ manual sandbox checks, and future documentation.
 - REQ-ACT-001: The three-section control MUST be hidden outside an active supported Git commit workflow in the Commit tool window. Source: ADR 0009. Validates: SCN-CONTROL-AUT-007, SCN-CONTROL-AUT-008.
 - REQ-ACT-002: Git MUST be the only supported VCS for the first implementation. Non-Git VCS contexts MUST report `UnsupportedVcs` and MUST NOT start AI, commit, or push work. Source: ADR 0009. Validates: SCN-SELECT-*, SCN-WORKFLOW-*.
 - REQ-ACT-003: The control MUST be available for both the changelist-backed commit workflow and the Git staging-area commit workflow. Source: ADR 0020. Validates: SCN-STAGE-MAN-001..003, T-VAL-017 (manual).
-- REQ-ACT-004: The Commit tool window primary actions MUST show the plugin three-section control without also showing the standard `Commit and Push...` toolbar action. Source: ADR 0070. Validates: SCN-CONTROL-AUT-001, T-IDEA-011 (manual).
+- REQ-ACT-004: When a generator is available in the current Commit context, the primary actions MUST show the three-section control and hide the standard `Commit and Push...` toolbar action. When generation is unavailable, the native action MUST remain available under its normal IDE conditions. Source: ADR 0070, ADR 0090. Validates: SCN-CONTROL-AUT-001, T-IDEA-011 (manual).
 - REQ-ACT-005: The control MUST appear in the Commit tool window primary action order after the IDE commit-and-push executor. Source: plugin descriptor. Validates: SCN-CONTROL-AUT-001.
 - REQ-ACT-006: When commit workflow activation or synchronization initially cannot prove a supported workflow, the plugin MUST retry within a bounded settling window before reporting `UnsupportedWorkflow`, except that a staging-state confirmation failure after its bounded window MUST report `StagingConfirmationFailed` per REQ-ERR-003. A workflow type that is definitively unsupported remains terminal and MUST stop immediately without AI, commit, or push work. Source: ADR 0084, ADR 0088. Validates: SCN-WORKFLOW-*.
 
@@ -220,7 +220,7 @@ updating this specification.
 
 - REQ-INT-001: The plugin MUST register the three-section control in the Commit tool window primary action group after the IDE commit-and-push executor. Source: plugin descriptor. Validates: SCN-CONTROL-AUT-001.
 - REQ-INT-002: The plugin MUST register shortcut actions for the Commit and Push workflows, mirror `CheckinProject` and `Vcs.Push` via `use-shortcut-of`, and bind the default `$default` shortcuts to `control K` and `control shift K`. Source: ADR 0054. Validates: SCN-SHORTCUT-*.
-- REQ-INT-003: The plugin MUST replace, not duplicate, the standard `Commit and Push...` toolbar action while the three-section control is registered. Source: ADR 0070. Validates: T-IDEA-011 (manual).
+- REQ-INT-003: The plugin MUST evaluate the availability of the standard `Commit and Push...` toolbar action for each project's Commit context. Availability in another project MUST NOT suppress the current project's native action. Source: ADR 0070, ADR 0090. Validates: T-IDEA-011 (manual).
 
 ## 12. Compatibility Surface
 
@@ -265,8 +265,8 @@ behavior change.
 | ADR 0084 | REQ-ACT-006, REQ-UI-018, REQ-SEL-009..REQ-SEL-011, REQ-AI-004, REQ-AI-014, REQ-PUSH-005, REQ-PUSH-006, REQ-SHC-008, REQ-ERR-006 |
 | ADR 0087 | REQ-PUSH-002, REQ-PUSH-003, REQ-PUSH-005                                                                             |
 | ADR 0088 | REQ-ACT-006, REQ-AI-012, REQ-ERR-002, REQ-ERR-003, REQ-ERR-004                                                       |
-| ADR 0090 | REQ-ID-002, REQ-ID-003, REQ-AI-003, REQ-AI-015 |
 | ADR 0089 | REQ-ID-004, REQ-COMPAT-001, REQ-COMPAT-004                                                                           |
+| ADR 0090 | REQ-ID-002, REQ-ID-003, REQ-ACT-004, REQ-AI-003, REQ-AI-015, REQ-INT-003 |
 
 ### 13.2 Non-ADR Sources
 
