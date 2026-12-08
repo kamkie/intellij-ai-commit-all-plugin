@@ -429,6 +429,8 @@ val releaseMatrixUiTest by intellijPlatformTesting.testIdeUi.registering {
         val selectedProductCode = releaseMatrixIdeProductCode.get()
         group = "verification"
         description = "Runs release-matrix UI automation with Starter and Driver."
+        // Starter's 263 filesystem uses BasicFileAttributesHolder in the test worker JVM.
+        jvmArgs("--add-exports=java.base/sun.nio.fs=ALL-UNNAMED")
         testClassesDirs = integrationTestSourceSet.output.classesDirs
         classpath = integrationTestSourceSet.runtimeClasspath
         useJUnitPlatform {
