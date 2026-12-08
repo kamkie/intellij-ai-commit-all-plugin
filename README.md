@@ -34,6 +34,8 @@ the [v0.1.0 validation report](docs/validation/reports/2026-10-05-v0.1.0.md).
 
 Automatic selection prefers bundled Air in IDEA 2026.3, followed by JetBrains AI Assistant and GitHub Copilot. In free IntelliJ IDEA, Copilot can generate messages with both JetBrains providers disabled.
 
+For Air commit messages, the default is GPT-6 Luna at low effort in Codex. If Codex is unavailable, the plugin uses an already configured Air harness, preferring Haiku in Claude or an advertised inexpensive model elsewhere.
+
 ## Quick Start
 
 Download `ai-commit-all-0.1.0.zip` from the
