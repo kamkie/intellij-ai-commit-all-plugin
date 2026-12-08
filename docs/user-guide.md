@@ -70,7 +70,7 @@ No commit or push is attempted by the `AI` section.
 
 The workflow treats AI generation as unsuccessful when generation times out, the result is empty, the provider cannot be invoked after a bounded retry, or you edit the commit message while generation is running. It also stops when completion cannot be observed reliably after the bounded observation window.
 
-With the default clear-message setting, generation starts with an empty field. If you disable clearing, the selected provider can revise your draft. Automatic Commit and Push require evidence that this request completed and produced the visible message. If the provider cannot distinguish success from a canceled or failed request, review the draft and commit manually. This applies to the JetBrains AI Assistant actions inspected on platform builds 262 and 263.
+With the default clear-message setting, generation starts with an empty field. If you disable clearing, the selected provider can revise your draft. Automatic Commit and Push require evidence that this request completed and produced the visible message. If the provider cannot distinguish success from a canceled or failed request, review the draft and commit manually. For the AI Assistant actions inspected on platform builds 262 and 263, finish the commit manually. With a preserved draft, Air also stops if the final text matches the original. Copilot can accept identical text when its successful request wrote the message.
 
 ## Commit
 

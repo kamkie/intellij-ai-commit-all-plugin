@@ -8,7 +8,7 @@ support scope, reporting expectations, and privacy guidance, see
 
 ### Which provider can I use without JetBrains AI Assistant?
 
-On the development version, use bundled Air in IDEA 2026.3, or use GitHub Copilot in free IntelliJ IDEA. Each provider needs a working native commit-message action. Open the Commit tool window, select changes, and try the provider's own Generate Commit Message action. In Air, the chevron beside that action configures the agent. For Copilot, check the plugin is enabled and signed in.
+On the development version, use bundled Air in IDEA 2026.3, or use GitHub Copilot in free IntelliJ IDEA. Each provider needs a working native commit-message action. Open the Commit tool window, select changes, and try the provider's own Generate Commit Message action. In Air, the chevron beside that action configures the agent. If the first invocation opens the agent or account chooser, finish that setup and invoke AI Commit All again. Opening the chooser does not start message generation. For Copilot, check the plugin is enabled and signed in.
 
 Under Settings | Tools | AI Commit All, Automatic prefers Air, then JetBrains AI Assistant, then Copilot. An explicit selection keeps using that provider. When no generator is available, use the IDE's standard Commit and Push actions and shortcuts.
 

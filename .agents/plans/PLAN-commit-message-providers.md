@@ -14,7 +14,7 @@ Filename: `.agents/plans/PLAN-commit-message-providers.md`
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-12-08T23:37:26+01:00
 - Open questions: None. Copilot must work on the free IDEA feature set without either JetBrains AI provider.
-- Implementation progress: T1 assigned. Runtime validation and review remain outstanding.
+- Implementation progress: T1 implemented. Bundled Air generation and cancellation were exercised in IDEA 2026.3.1. Review findings and hosted validation are in progress.
 
 ## Status History
 
@@ -81,7 +81,9 @@ Expected output: Implementation commit, provider-specific test and verifier resu
 
 Result summary:
 
-- Validation evidence: Pending.
+- Validation evidence: In a disposable IDEA 2026.3.1 project with only bundled Air enabled, the generated subject was `Document one-decimal rounding for trail distances before saving`. The plugin advanced the local and bare remote branches from `3249a68` to `4f28bd3`. Canceling a second generation after Air streamed text left both branches at `4f28bd3`. The test ran through IDE APIs on a private display with an authenticated Codex agent.
+- A second real generation with the clean CI package from PR head `7dbf132` advanced both refs to `3ce27ec`. Air generated `Document that each trail entry preserves its measured elevation`.
+- GitHub Plugin Verifier reported compatibility with IU-263.8311.190, including two experimental API usages, on the initial implementation. The 2026.2 IDEA, PyCharm, and WebStorm lanes also passed on that implementation.
 - Review risks: Canceled or stale results and shortcut takeover.
 
 ## Execution Model
