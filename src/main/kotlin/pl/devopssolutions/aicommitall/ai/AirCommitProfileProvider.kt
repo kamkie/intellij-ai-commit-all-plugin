@@ -69,7 +69,7 @@ internal class AirCommitProfileProvider(
         val menu = menuFor(catalog, project, directory)
         val choice = selectAirCommitProfile(routes.keys, explicitRoute, preferred) { route ->
             menu.models(route, routes.getValue(route), explicit?.get("agentOptionId")?.asString)
-        } ?: unavailable("No configured Air commit harness is ready")
+        } ?: unavailable("No ready Air commit profile matched. Automatic Codex requires GPT-6 Luna at low effort.")
         val localState = state.javaClass.getConstructor(Boolean::class.javaPrimitiveType, String::class.java)
             .newInstance(false, choice.profile(explicit).toString())
         val profile = localState.javaClass.getMethod("getManualLaunchProfile").invoke(localState)

@@ -55,6 +55,23 @@ internal class AirCommitSelectionTest {
     }
 
     @Test
+    fun `automatic lone Codex sends nothing when its menu cannot confirm Luna at low effort`() = runBlocking {
+        val expensive = AirCommitModel("gpt-6-astra", "GPT-6 Astra", true)
+        val menus = listOf(null, emptyList(), listOf(expensive), listOf(luna.copy(lowEffort = false)))
+        for (menu in menus) {
+            assertNull(selectAirCommitProfile(listOf(codex), null, null) { menu })
+        }
+    }
+
+    @Test
+    fun `unreadable Codex menu leaves the diff for another configured harness`() = runBlocking {
+        val result = selectAirCommitProfile(listOf(codex, other), null, null) {
+            if (it == codex) null else listOf(AirCommitModel("vendor/default", "Vendor Custom", false))
+        }
+        assertEquals(AirCommitSelection(other, null, false), result)
+    }
+
+    @Test
     fun `explicit model and effort are preserved without modifying the stored profile`() {
         val explicit = """{"generationPreferences":{"modelId":"another","reasoningEffort":"HIGH"}}"""
         val profile = parseAirCommitProfile(explicit)
