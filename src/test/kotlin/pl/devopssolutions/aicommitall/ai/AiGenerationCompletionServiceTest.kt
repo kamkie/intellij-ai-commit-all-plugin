@@ -91,6 +91,45 @@ internal class AiGenerationCompletionServiceTest {
     }
 
     @Test
+    fun `an edit undone after generation still blocks the pending commit and releases its listener`() {
+        val generated = "generated message"
+        val document = CountingDocument(generated)
+        val ui = TestCommitMessageUi(generated, TestEditorTextComponent(document))
+        val edits = DocumentCommitMessageUserEditSignal(document, CommitMessageUserEditDetector { true })
+        val result = AiGenerationCompletionService().awaitCompletionAsync(
+            invocation = testInvocation(ui, progressIndicator(false), edits),
+            commitMessageUi = ui,
+            options = immediateOptions(),
+        ).get(2, TimeUnit.SECONDS)
+
+        val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
+        requireNotNull(completed.guard).use { guard ->
+            guard.checkCurrent()
+            document.setText("my edit")
+            document.setText(generated)
+            assertFailsWith<GeneratedMessageChangedException> { guard.checkCurrent() }
+        }
+        assertEquals(0, document.listenerCount)
+    }
+
+    @Test
+    fun `a different commit UI draft after generation blocks dispatch without an editor event`() {
+        val ui = TestCommitMessageUi("generated message")
+        val result = AiGenerationCompletionService().awaitCompletionAsync(
+            invocation = testInvocation(ui, progressIndicator(false)),
+            commitMessageUi = ui,
+            options = immediateOptions(),
+        ).get(2, TimeUnit.SECONDS)
+
+        val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
+        requireNotNull(completed.guard).use { guard ->
+            guard.checkCurrent()
+            ui.setText("replacement draft")
+            assertFailsWith<GeneratedMessageChangedException> { guard.checkCurrent() }
+        }
+    }
+
+    @Test
     fun `awaitCompletionAsync closes user edit signal after unavailable running signal`() {
         val document = CountingDocument("generated message")
         val commitMessageUi = TestCommitMessageUi(
@@ -301,12 +340,13 @@ internal class AiGenerationCompletionServiceTest {
     private fun testInvocation(
         ui: CommitMessageUi,
         progressIndicator: Any?,
+        edits: ActiveCommitMessageUserEditSignal = CommitMessageUserEditSignalFactory.create(ui),
     ): AiCommitMessageActionInvocationResult.Invoked = AiCommitMessageActionInvocationResult.Invoked(
         action = TestAction(progressIndicator),
         actionId = "Vcs.LLMCommitMessageAction",
         runningSignal = ReflectiveActionProgressRunningSignal(TestAction(progressIndicator)),
         snapshot = AiCommitMessageSnapshot("old message"),
-        edits = CommitMessageUserEditSignalFactory.create(ui),
+        edits = edits,
     )
 
     private fun progressIndicator(vararg runningStates: Boolean): ProgressIndicator {

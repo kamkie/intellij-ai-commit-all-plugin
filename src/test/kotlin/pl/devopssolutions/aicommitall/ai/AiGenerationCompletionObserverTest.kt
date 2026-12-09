@@ -15,6 +15,7 @@
  */
 package pl.devopssolutions.aicommitall.ai
 
+import kotlinx.coroutines.Job
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -434,6 +435,47 @@ internal class AiGenerationCompletionObserverTest {
         )
 
         assertEquals(AiGenerationCompletionResult.NoCompletionSignal(""), result)
+    }
+
+    @Test
+    fun `late cancellation keeps a streamed draft out of automatic commit at the deadline`() {
+        val clock = MutableTimeSource()
+        var currentJob: Job? = null
+        val dispatch = requireNotNull(ProviderGenerationRun.captureIdleJob { currentJob })
+        val job = Job()
+        currentJob = job
+        val signal = dispatch.afterDispatch()
+        val options = testOptions(timeout = Duration.ofMillis(750))
+        val sleeper = object : AiCompletionSleeper {
+            override fun sleep(duration: Duration) {
+                clock.nowMillis += duration.toMillis()
+                job.cancel()
+                currentJob = null
+            }
+        }
+
+        val result = AiGenerationCompletionObserver(clock, sleeper).awaitCompletion(
+            snapshot = AiCommitMessageSnapshot("existing draft"),
+            messageReader = AiCommitMessageReader { "partial response" },
+            runningSignal = signal,
+            options = options,
+        )
+
+        assertEquals(AiGenerationCompletionResult.Timeout(options.timeout, "partial response"), result)
+    }
+
+    @Test
+    fun `a missing provider job that settles between the final poll and timeout keeps the draft`() {
+        val clock = MutableTimeSource()
+        val dispatch = requireNotNull(ProviderGenerationRun.captureIdleJob { null })
+        val result = AiGenerationCompletionObserver(clock, AdvancingSleeper(clock)).awaitCompletion(
+            snapshot = AiCommitMessageSnapshot("existing draft"),
+            messageReader = AiCommitMessageReader { "unconfirmed replacement" },
+            runningSignal = dispatch.afterDispatch(),
+            options = testOptions(timeout = Duration.ofMillis(750)),
+        )
+
+        assertEquals(AiGenerationCompletionResult.NoCompletionSignal("unconfirmed replacement"), result)
     }
 
     @Test
