@@ -120,7 +120,7 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
             // A disabled Air action with no compatible native candidate service cannot authorize staging.
             assertFalse(discovery.availableForSelection(ui, event, true, noDirectUpdate))
             current.isEnabled = true
-            assertTrue(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+            assertFalse(discovery.availableForSelection(ui, event, true, noDirectUpdate))
         }
     }
 
@@ -185,15 +185,18 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         val empty = emptyList<Any>()
         val inclusion = mapOf("getIncludedChanges" to empty, "getIncludedUnversionedFiles" to empty)
         val ui = testProxy<CommitWorkflowUi>(inclusion)
-        assertTrue(AirCommitSelectionAvailability.canIncludeChanges(ui) { "AVAILABLE" })
-        assertFalse(AirCommitSelectionAvailability.canIncludeChanges(ui) { "UNKNOWN" })
-        assertFalse(AirCommitSelectionAvailability.canIncludeChanges(ui) { null })
+        assertTrue(AirCommitSelectionAvailability.canGenerate(false, ui) { "AVAILABLE" })
+        assertFalse(AirCommitSelectionAvailability.canGenerate(false, ui) { "UNKNOWN" })
+        assertFalse(AirCommitSelectionAvailability.canGenerate(false, ui) { null })
+        for (setup in listOf("NO_AGENT", "MANUAL_AGENT_UNAVAILABLE")) {
+            assertFalse(AirCommitSelectionAvailability.canGenerate(false, ui) { setup })
+        }
         assertEquals(empty, ui.getIncludedChanges())
 
         val selected = inclusion + ("getIncludedUnversionedFiles" to listOf(testProxy<FilePath>()))
         val checkedUi = testProxy<CommitWorkflowUi>(selected)
         assertFalse(
-            AirCommitSelectionAvailability.canIncludeChanges(checkedUi) {
+            AirCommitSelectionAvailability.canGenerate(false, checkedUi) {
                 error("Air already evaluated the actual checked selection")
             },
         )

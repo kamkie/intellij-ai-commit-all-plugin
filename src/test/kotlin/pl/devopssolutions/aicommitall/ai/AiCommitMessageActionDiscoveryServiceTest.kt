@@ -17,6 +17,7 @@ package pl.devopssolutions.aicommitall.ai
 
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.Presentation
 import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,6 +25,26 @@ import kotlin.test.assertNull
 
 internal class AiCommitMessageActionDiscoveryServiceTest {
     private val providers = CommitMessageProvider.Automatic.candidates()
+
+    @Test
+    fun `automatic skips an enabled Air setup action and an explicit Air preference stays selected`() {
+        val airOnly = discovery(listOf(CommitMessageProvider.Air))
+        val discovery = discovery(listOf(CommitMessageProvider.Air, CommitMessageProvider.Copilot))
+        for (candidate in listOf("AVAILABLE", "NO_AGENT", "MANUAL_AGENT_UNAVAILABLE", "UNKNOWN", null)) {
+            val available: (AiCommitMessageActionReference) -> Boolean = { reference ->
+                reference.canGenerate(Presentation(), null) { candidate }
+            }
+            val ready = candidate == "AVAILABLE"
+            val expected = if (ready) CommitMessageProvider.Air else CommitMessageProvider.Copilot
+            assertEquals(expected.actionId, discovery.find(CommitMessageProvider.Automatic, available)?.actionId)
+            assertEquals(
+                CommitMessageProvider.Air.actionId.takeIf { ready },
+                airOnly.find(CommitMessageProvider.Automatic, available)?.actionId,
+            )
+            val explicit = discovery.find(CommitMessageProvider.Air, available)
+            assertEquals(CommitMessageProvider.Air.actionId.takeIf { ready }, explicit?.actionId)
+        }
+    }
 
     @Test
     fun `automatic uses each standalone provider and prefers Air when all are installed`() {
@@ -39,7 +60,7 @@ internal class AiCommitMessageActionDiscoveryServiceTest {
         assertEquals(
             CommitMessageProvider.Assistant.actionId,
             discovery.find(CommitMessageProvider.Automatic) {
-                it.templatePresentation.text != CommitMessageProvider.Air.toString()
+                it.actionId != CommitMessageProvider.Air.actionId
             }?.actionId,
         )
     }

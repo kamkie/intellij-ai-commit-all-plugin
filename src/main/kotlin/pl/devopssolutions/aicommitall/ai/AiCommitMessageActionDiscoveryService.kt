@@ -58,26 +58,21 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
         actualContext: () -> DataContext,
     ): Boolean {
         val selected = preference
-        val airId = CommitMessageProvider.Air.actionId
         val session = event?.updateSession?.takeUnless { it === UpdateSession.EMPTY }
         val canUpdate = session != null || ApplicationManager.getApplication().isDispatchThread
         return availability.resolve(ui, selected, canUpdate) {
-            discovery.find(selected) { action ->
+            discovery.find(selected) { reference ->
+                val action = reference.action
                 val presentation = session?.presentation(action) ?: updatedPresentation(action, actualContext())
-                when {
-                    presentation == null || !presentation.isVisible -> false
-                    presentation.isEnabled -> true
-                    !hasChanges || ActionManager.getInstance().getId(action) != airId -> false
-                    else -> AirCommitSelectionAvailability.canIncludeChanges(ui) { airCandidateAvailability(action) }
-                }
+                reference.canGenerate(presentation, ui.takeIf { hasChanges }, ::airCandidateAvailability)
             } != null
         }
     }
 
     override fun findCommitMessageAction(
         context: DataContext,
-    ): AiCommitMessageActionReference? = discovery.find(preference) { action ->
-        updatedPresentation(action, context)?.isEnabledAndVisible == true
+    ): AiCommitMessageActionReference? = discovery.find(preference) { reference ->
+        reference.canGenerate(updatedPresentation(reference.action, context), null, ::airCandidateAvailability)
     }
 
     private fun updatedPresentation(action: AnAction, context: DataContext): Presentation? {
@@ -108,13 +103,13 @@ internal class AiCommitMessageActionDiscoveryService : AiCommitMessageActionFind
     }
 }
 
-/** Native Air disables generation for an empty inclusion. Dispatch still updates the real action after inclusion. */
+/** Air can enable its action solely to open its agent chooser. Only an available agent can generate a draft. */
 internal object AirCommitSelectionAvailability {
-    private val knownCandidates = setOf("AVAILABLE", "NO_AGENT", "MANUAL_AGENT_UNAVAILABLE")
-
-    fun canIncludeChanges(ui: CommitWorkflowUi, candidate: () -> String?): Boolean {
-        val emptyInclusion = ui.getIncludedChanges().isEmpty() && ui.getIncludedUnversionedFiles().isEmpty()
-        return emptyInclusion && candidate() in knownCandidates
+    fun canGenerate(enabled: Boolean, upcomingSelection: CommitWorkflowUi?, candidate: () -> String?): Boolean {
+        val hasSelection = enabled || upcomingSelection?.let { ui ->
+            ui.getIncludedChanges().isEmpty() && ui.getIncludedUnversionedFiles().isEmpty()
+        } == true
+        return hasSelection && candidate() == "AVAILABLE"
     }
 }
 
@@ -146,23 +141,23 @@ internal class AiCommitMessageActionDiscovery(
 ) {
     fun find(
         preference: CommitMessageProvider,
-        available: (AnAction) -> Boolean = { true },
+        available: (AiCommitMessageActionReference) -> Boolean = { true },
     ): AiCommitMessageActionReference? = preference.candidates().firstNotNullOfOrNull { candidate ->
         val id = requireNotNull(candidate.actionId)
         val exact = lookup(id)
         when {
-            exact != null -> exact.takeIf(available)?.let { AiCommitMessageActionReference(it, id) }
+            exact != null -> AiCommitMessageActionReference(exact, id).takeIf(available)
             candidate == CommitMessageProvider.Assistant -> findAssistantAlias(available)
             else -> null
         }
     }
 
     private fun findAssistantAlias(
-        available: (AnAction) -> Boolean,
+        available: (AiCommitMessageActionReference) -> Boolean,
     ): AiCommitMessageActionReference? = assistantAliases().firstNotNullOfOrNull { id ->
         val action = lookup(id)
-        if (action != null && isCommitMessageAlias(id, action) && available(action)) {
-            AiCommitMessageActionReference(action, id)
+        if (action != null && isCommitMessageAlias(id, action)) {
+            AiCommitMessageActionReference(action, id).takeIf(available)
         } else {
             null
         }
@@ -179,4 +174,18 @@ internal class AiCommitMessageActionDiscovery(
     }
 }
 
-internal data class AiCommitMessageActionReference(val action: AnAction, val actionId: String)
+internal data class AiCommitMessageActionReference(val action: AnAction, val actionId: String) {
+    fun canGenerate(
+        presentation: Presentation?,
+        upcomingSelection: CommitWorkflowUi?,
+        airCandidate: (AnAction) -> String?,
+    ): Boolean {
+        if (presentation?.isVisible != true) return false
+        val enabled = presentation.isEnabled
+        return if (actionId == CommitMessageProvider.Air.actionId) {
+            AirCommitSelectionAvailability.canGenerate(enabled, upcomingSelection) { airCandidate(action) }
+        } else {
+            enabled
+        }
+    }
+}
