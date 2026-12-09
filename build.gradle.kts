@@ -15,9 +15,9 @@ import java.util.Locale
 plugins {
     kotlin("jvm") version "2.4.21"
     jacoco
-    id("dev.detekt") version "2.0.0-alpha.6"
-    id("com.diffplug.spotless") version "8.11.0"
-    id("com.palantir.git-version") version "5.1.0"
+    id("dev.detekt") version "2.0.0-alpha.7"
+    id("com.diffplug.spotless") version "8.12.0"
+    id("com.palantir.git-version") version "5.2.0"
     id("com.adarshr.test-logger") version "4.0.0"
     id("org.jetbrains.intellij.platform")
 }
@@ -135,7 +135,7 @@ val integrationTestRuntimeOnly by configurations.getting {
     extendsFrom(configurations.testRuntimeOnly.get())
 }
 val integrationTestNettyVersion = providers.gradleProperty("integrationTestNettyVersion")
-val integrationTestJackson2Version = providers.gradleProperty("integrationTestJackson2Version")
+val jackson2Version = providers.gradleProperty("jackson2Version")
 val integrationTestJackson3Version = providers.gradleProperty("integrationTestJackson3Version")
 val integrationTestOpenTelemetryVersion = providers.gradleProperty("integrationTestOpenTelemetryVersion")
 val integrationTestLz4Version = providers.gradleProperty("integrationTestLz4Version")
@@ -168,7 +168,7 @@ dependencies {
     testImplementation("org.objenesis:objenesis:${providers.gradleProperty("objenesisVersion").get()}")
     integrationTestImplementation(kotlin("test"))
     integrationTestImplementation(platform("io.netty:netty-bom:${integrationTestNettyVersion.get()}"))
-    integrationTestImplementation(platform("com.fasterxml.jackson:jackson-bom:${integrationTestJackson2Version.get()}"))
+    integrationTestImplementation(platform("com.fasterxml.jackson:jackson-bom:${jackson2Version.get()}"))
     integrationTestImplementation(platform("tools.jackson:jackson-bom:${integrationTestJackson3Version.get()}"))
     integrationTestImplementation(
         platform("io.opentelemetry:opentelemetry-bom:${integrationTestOpenTelemetryVersion.get()}"),
@@ -179,6 +179,9 @@ dependencies {
     integrationTestRuntimeOnly("org.jetbrains.teamcity:serviceMessages:2024.07")
 
     constraints {
+        integrationTestImplementation("org.jsoup:jsoup:${providers.gradleProperty("jsoupVersion").get()}")
+        integrationTestImplementation("org.bouncycastle:bcpkix-jdk18on:1.87")
+        integrationTestImplementation("com.google.guava:guava:33.8.0-jre")
         integrationTestImplementation("at.yawk.lz4:lz4-java:${integrationTestLz4Version.get()}")
     }
 }
@@ -195,7 +198,7 @@ java {
 }
 
 detekt {
-    toolVersion = "2.0.0-alpha.3"
+    toolVersion = "2.0.0-alpha.7"
     source.setFrom("src/main/kotlin", "src/test/kotlin")
     baseline = detektBaselineFile.asFile
     basePath.set(projectDir)

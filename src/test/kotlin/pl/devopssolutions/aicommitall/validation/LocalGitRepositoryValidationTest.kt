@@ -131,21 +131,22 @@ internal class LocalGitRepositoryValidationTest {
     @Test
     fun `local repository fixture documents rename and move porcelain shapes`() {
         assumeTrue(GitCli.isAvailable(), "git executable is required for local-repository validation")
+        val originalText = "line one\nline two\n"
         val stagedRename = LocalGitRepository.init(tempDirectory.resolve("staged-rename"))
-        stagedRename.write("docs/old-name.md", "line one\nline two\n")
+        stagedRename.write("docs/old-name.md", originalText)
         stagedRename.git("add", ".")
         stagedRename.git("commit", "-m", "initial")
         stagedRename.git("mv", "docs/old-name.md", "docs/new-name.md")
 
         val partialRename = LocalGitRepository.init(tempDirectory.resolve("partial-rename"))
-        partialRename.write("docs/old-name.md", "line one\nline two\n")
+        partialRename.write("docs/old-name.md", originalText)
         partialRename.git("add", ".")
         partialRename.git("commit", "-m", "initial")
         partialRename.git("mv", "docs/old-name.md", "docs/new-name.md")
-        partialRename.write("docs/new-name.md", "line one\nline two\nworktree edit\n")
+        partialRename.write("docs/new-name.md", originalText + "worktree edit\n")
 
         val unstagedMove = LocalGitRepository.init(tempDirectory.resolve("unstaged-move"))
-        unstagedMove.write("docs/old-location.md", "line one\nline two\n")
+        unstagedMove.write("docs/old-location.md", originalText)
         unstagedMove.git("add", ".")
         unstagedMove.git("commit", "-m", "initial")
         unstagedMove.delete("docs/old-location.md")
@@ -200,7 +201,7 @@ internal class LocalGitRepositoryValidationTest {
         firstRoot.git("commit", "-m", "initial a")
         secondRoot.git("commit", "-m", "initial b")
 
-        firstRoot.write("modules/core/build.gradle.kts", "plugins { kotlin(\"jvm\") }\n")
+        firstRoot.write("modules/core/build.gradle.kts", """plugins { kotlin("jvm") }""" + "\n")
         firstRoot.write("products/idea/plugin/src/Main.kt", "fun idea() {}\n")
         secondRoot.write("products/webstorm/plugin/src/Main.kt", "fun webstorm() {}\n")
         firstRoot.git("add", "--all")

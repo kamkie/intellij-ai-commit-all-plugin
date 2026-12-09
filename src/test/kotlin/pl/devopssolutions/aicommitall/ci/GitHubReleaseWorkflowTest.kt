@@ -138,18 +138,14 @@ internal class GitHubReleaseWorkflowTest {
 
     @Test
     fun `github release notes generator uses matching section and rejects invalid inputs`() {
-        val success = runReleaseNotesGenerator(
-            "v1.2.3",
-            changelogWithReleaseNotes(
-                """
-                    ### Added
+        val expectedNotes = """
+            ### Added
 
-                    - Added GitHub Release automation.
-                """,
-            ),
-        )
+            - Added GitHub Release automation.
+        """.trimIndent()
+        val success = runReleaseNotesGenerator("v1.2.3", changelogWithReleaseNotes(expectedNotes))
         assertEquals(0, success.exitCode, success.log)
-        assertEquals("### Added\n\n- Added GitHub Release automation.\n", success.releaseNotes)
+        assertEquals("$expectedNotes\n", success.releaseNotes)
 
         assertGeneratorFails(
             runReleaseNotesGenerator("1.2.3", changelogWithReleaseNotes()),
@@ -194,7 +190,7 @@ internal class GitHubReleaseWorkflowTest {
             "--verify-tag",
             "distribution_files=(build/distributions/*.zip)",
             "Expected exactly one distribution ZIP",
-            "gh release upload \"\${RELEASE_TAG}\" \"\${distribution_files[0]}\" --clobber",
+            $$"""gh release upload "${RELEASE_TAG}" "${distribution_files[0]}" --clobber""",
         ).forEach { snippet ->
             assertTrue(content.contains(snippet), "GitHub Release workflow is missing: $snippet")
         }

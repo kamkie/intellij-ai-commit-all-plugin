@@ -539,7 +539,7 @@ internal class GitStageConfirmationTest {
     fun `reloads each expected external file only once by normalized path`() {
         val root = LightVirtualFile("repo")
         val slashPath = TestFilePath("/repo/products/idea/plugin/src/Main.kt")
-        val backslashPath = TestFilePath("\\repo\\products\\idea\\plugin\\src\\Main.kt")
+        val backslashPath = TestFilePath("""\repo\products\idea\plugin\src\Main.kt""")
         val confirmed = stageState(root, gitStatus('M', ' ', slashPath))
         val operations = CapturingOperations(confirmed)
 
@@ -559,7 +559,7 @@ internal class GitStageConfirmationTest {
     fun `stages each path only once by normalized path`() {
         val root = LightVirtualFile("repo")
         val slashPath = TestFilePath("/repo/products/idea/plugin/src/Main.kt")
-        val backslashPath = TestFilePath("\\repo\\products\\idea\\plugin\\src\\Main.kt")
+        val backslashPath = TestFilePath("""\repo\products\idea\plugin\src\Main.kt""")
         val confirmed = stageState(root, gitStatus('M', ' ', slashPath))
         val operations = CapturingOperations(confirmed)
 
