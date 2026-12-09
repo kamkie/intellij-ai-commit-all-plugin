@@ -2,7 +2,7 @@
 
 Plan-ID: PLAN-low-cost-commit-models
 
-Status: In Progress
+Status: Implemented
 
 Workers: 1
 
@@ -13,8 +13,8 @@ Filename: `.agents/plans/PLAN-low-cost-commit-models.md`
 - Plan readiness: The maintainer accepted [ADR 0091](../../docs/decisions/adr-0091-default-to-inexpensive-commit-models.md) and approved this plan for PR #78.
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-12-09T00:45:57+01:00
-- Open questions: Confirm the Air adapter can apply a commit-specific default without racing another request or changing an interactive session.
-- Implementation progress: Read-only inspection has verified configurable commit model and effort fields and an agent readiness check in IDEA 263. The implementation worker is applying these defaults to requests made by the plugin.
+- Open questions: None. Air accepts a detached commit profile and uses its original cancellation registry.
+- Implementation progress: T1 is committed. The production plugin selected Luna/Low in a real Air request and preserved the global Automatic profile.
 
 ## Status History
 
@@ -22,6 +22,7 @@ Filename: `.agents/plans/PLAN-low-cost-commit-models.md`
 
 - 2026-12-09T00:45:57+01:00: Draft -> Approved by Kamil Kiewisz <kamkie@outlook.com>; explicitly accepted ADR 0091 and approved implementation in PR #78.
 - 2026-12-09T00:45:57+01:00: Approved -> In Progress by Codex <codex@openai.com>; dispatched the implementation packet.
+- 2026-12-09T01:15:15+01:00: In Progress -> Implemented by Codex <codex@openai.com>; the packaged plugin passed live Air Push and cancellation in IDEA 2026.3.1. PR #78 tracks review and current-head checks.
 
 ## Goal
 
@@ -77,7 +78,9 @@ Expected output: Tested behavior, native runtime evidence and PR #78 ready for h
 
 Result summary:
 
-- Validation evidence: Pending.
+- Validation evidence: On IDEA 2026.3.1 (263.8311.190) with only bundled Air enabled, the clean archive from `8b63cec` started with Automatic and no saved commit preferences. ACP reported `gpt-6-luna`, low effort and a successful turn. The plugin generated “Document elapsed trail time units” and advanced both local and bare refs from `8f74477` to `43e6506`. The Automatic profile stayed unchanged. A direct, ephemeral Codex invocation also returned a commit subject at Luna/Low.
+- Canceling another real Air turn after it streamed “Document descent” preserved the modified README and left both refs at `43e6506`. The trace reported a single canceled turn.
+- With Codex unavailable and the installed Claude ACP adapter requiring sign-in, a real Push stopped before sending a diff. The ACP channels had zero new events and both Git refs were unchanged. Tests cover a ready Claude/Haiku, another advertised inexpensive tier, preserving a configured model, explicit choices, and independent concurrent requests. Positive Claude generation requires an account authenticated in Air.
 - Review risks: Unintended settings changes, expensive fallback selection, and resending a diff after failure.
 
 ## Execution Model
@@ -87,4 +90,4 @@ One implementation worker owns the changes. The coordinator verifies model selec
 ## Long-Run Continuity
 
 - Resume docs reread: `AGENTS.md`, ADRs 0090 and 0091, this plan, its companion provider plan, the current PR head, `.agents/references/execution.md`, `.agents/references/orchestration.md`, `.agents/references/testing.md`, `.agents/references/reviews.md` and `.gitmessage`.
-- Next action: Verify the scoped adapter and effective model in an isolated Air generation, then complete PR checks and review.
+- Next action: Use PR #78 to verify current-head checks and the model-selection review before merge.

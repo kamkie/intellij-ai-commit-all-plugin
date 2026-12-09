@@ -22,8 +22,8 @@ This directory holds task-specific implementation plans for work that is too lar
 
 ## Active Plans
 
-- [Inexpensive commit models](PLAN-low-cost-commit-models.md) is in progress under ADR 0091.
-- [Air and optional commit-message providers](PLAN-commit-message-providers.md) is in progress under ADR 0090.
+- [Inexpensive commit models](PLAN-low-cost-commit-models.md) is implemented under ADR 0091 and awaits maintainer review.
+- [Air and optional commit-message providers](PLAN-commit-message-providers.md) is implemented under ADR 0090 and awaits maintainer review.
 - `PLAN-release-matrix-startup-stability` - Release Matrix Startup Stability ([PLAN-release-matrix-startup-stability.md](PLAN-release-matrix-startup-stability.md)), implemented and awaiting maintainer review.
 - `PLAN-intellij-patch-upgrade-automation` - IntelliJ Patch Upgrade Automation ([PLAN-intellij-patch-upgrade-automation.md](PLAN-intellij-patch-upgrade-automation.md)), implemented and awaiting maintainer review and publication.
 - `PLAN-transitive-build-dependency-remediation` - Transitive Build Dependency Remediation ([PLAN-transitive-build-dependency-remediation.md](PLAN-transitive-build-dependency-remediation.md)), implemented and awaiting merge plus post-merge alert reconciliation.

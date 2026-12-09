@@ -2,7 +2,7 @@
 
 Plan-ID: PLAN-commit-message-providers
 
-Status: In Progress
+Status: Implemented
 
 Workers: 1
 
@@ -14,7 +14,7 @@ Filename: `.agents/plans/PLAN-commit-message-providers.md`
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-12-08T23:37:26+01:00
 - Open questions: None. Copilot must work on the free IDEA feature set without either JetBrains AI provider.
-- Implementation progress: T1 implemented. Bundled Air generation and cancellation were exercised in IDEA 2026.3.1. Review findings and hosted validation are in progress.
+- Implementation progress: T1 implemented. Bundled Air generation and cancellation were exercised in IDEA 2026.3.1. The real Git and provider outcomes are recorded below. PR #78 tracks current-head checks and review.
 
 ## Status History
 
@@ -22,6 +22,7 @@ Filename: `.agents/plans/PLAN-commit-message-providers.md`
 
 - 2026-12-08T23:37:26+01:00: Draft -> Approved by Kamil Kiewisz <kamkie@outlook.com>; explicitly accepted ADR 0090 and approved the plan.
 - 2026-12-08T23:37:26+01:00: Approved -> In Progress by Codex <codex@openai.com>; dispatched implementation and started validation preparation.
+- 2026-12-09T01:15:15+01:00: In Progress -> Implemented by Codex <codex@openai.com>; the packaged plugin passed live Air Push and cancellation in IDEA 2026.3.1. PR #78 tracks review and current-head checks.
 
 ## Goal
 
@@ -84,6 +85,7 @@ Result summary:
 - Validation evidence: In a disposable IDEA 2026.3.1 project with only bundled Air enabled, the generated subject was `Document one-decimal rounding for trail distances before saving`. The plugin advanced the local and bare remote branches from `3249a68` to `4f28bd3`. Canceling a second generation after Air streamed text left both branches at `4f28bd3`. The test ran through IDE APIs on a private display with an authenticated Codex agent.
 - A second real generation with the clean CI package from PR head `7dbf132` advanced both refs to `3ce27ec`. Air generated `Document that each trail entry preserves its measured elevation`.
 - GitHub Plugin Verifier reported compatibility with IU-263.8311.190, including two experimental API usages, on the initial implementation. The 2026.2 IDEA, PyCharm, and WebStorm lanes also passed on that implementation.
+- The full hosted IDEA 2026.3.1 fixture suite reported 36 passing scenarios and one skipped opt-in real-provider scenario at `0fe9384`. The model-selection plan records later live Push and streaming cancellation checks in an Automatic profile. The Copilot-only scenario uses a fixture and does not require either JetBrains AI plugin.
 - Review risks: Canceled or stale results and shortcut takeover.
 
 ## Execution Model
@@ -93,4 +95,4 @@ One implementation worker owns the change and its tests. The orchestrator checks
 ## Long-Run Continuity
 
 - Resume docs reread: `AGENTS.md`, this plan's readiness, packet and result summary, ADR 0090, `.agents/references/execution.md`, `.agents/references/orchestration.md`, `.agents/references/testing.md`, `.agents/references/reviews.md`, and `.gitmessage` before committing.
-- Next action: Reconcile T1 changes, test the packaged plugin in IDEA and complete PR delivery.
+- Next action: Use PR #78 to verify the latest review disposition and CI before merge.
