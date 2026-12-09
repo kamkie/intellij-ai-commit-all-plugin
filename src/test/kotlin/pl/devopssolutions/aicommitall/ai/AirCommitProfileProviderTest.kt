@@ -126,7 +126,11 @@ internal class AirCommitProfileProviderTest {
     }
 
     class State(@JvmField val autoPick: Boolean, @JvmField val manualProfile: String?) {
-        fun getManualLaunchProfile(): JsonObject? = manualProfile?.let(::parseAirCommitProfile)
+        fun getManualLaunchProfile(): JsonObject? {
+            val parsed = manualProfile?.let(::parseAirCommitProfile) ?: return null
+            val effort = parsed.getAsJsonObject("generationPreferences")?.get("reasoningEffort")?.asString
+            return parsed.takeUnless { effort == "FUTURE" }
+        }
     }
 
     class Settings {
@@ -137,16 +141,19 @@ internal class AirCommitProfileProviderTest {
         }
     }
 
-    class History {
-        @JvmField
-        val lastSuccessfulDefaultAgentId: String = "claude"
+    class History(@JvmField val lastSuccessfulDefaultAgentId: String? = "claude") {
         val stateFlow = MutableStateFlow(this)
     }
 
-    class Route(val agent: String, val surface: String = "native") {
+    class Route(
+        val agent: String,
+        val surface: String = "native",
+        private val target: String? = null,
+        val hasOneShot: Boolean = true,
+    ) {
         fun `getAgentId-inline`() = agent
 
-        fun `getTargetId-inline`() = if (surface == "native") "acp.v1.$agent" else "terminal.$agent"
+        fun `getTargetId-inline`() = target ?: if (surface == "native") "acp.v1.$agent" else "terminal.$agent"
 
         fun `getInteractionSurfaceId-inline`() = surface
     }
@@ -156,7 +163,7 @@ internal class AirCommitProfileProviderTest {
     }
 
     object Supports {
-        fun find(route: Route): Any? = route.takeIf { it.surface == "terminal" }
+        fun find(route: Route): Any? = route.takeIf { it.surface == "terminal" && it.hasOneShot }
     }
 
     class Source private constructor() {
@@ -166,21 +173,24 @@ internal class AirCommitProfileProviderTest {
         }
     }
 
+    object Setup
+    object Miss
+    object LaunchBlocked
     class Hit(@JvmField val snapshot: Snapshot)
-    class Snapshot(id: String?) {
-        @JvmField val models = id?.let { listOf(Model(it)) }.orEmpty()
-
-        @JvmField val modelChoicesAuthoritative = id != null
+    class Snapshot(
+        id: String?,
+        @JvmField val modelChoicesAuthoritative: Boolean = id != null,
+        supported: Set<Effort>? = emptySet(),
+    ) {
+        @JvmField val models = id?.let { listOf(Model(it, supported)) }.orEmpty()
 
         @JvmField val reportedReasoningEfforts = if (id == "gpt-6-luna") setOf(Effort.LOW) else null
     }
 
-    enum class Effort { LOW }
+    enum class Effort { LOW, HIGH }
 
-    class Model(@JvmField val id: String) {
+    class Model(@JvmField val id: String, @JvmField val supportedReasoningEfforts: Set<Effort>?) {
         @JvmField val displayName = id
-
-        @JvmField val supportedReasoningEfforts = emptySet<Effort>()
     }
 
     class Fixture {
@@ -188,22 +198,28 @@ internal class AirCommitProfileProviderTest {
         val queried = mutableListOf<String>()
         var needsSetup = false
         var servicesAvailable = true
+        val history = History(null)
+        var directory: String? = "."
+        var optionalResult: ((Route, String?) -> Any?)? = null
+        var setupServiceAvailable = true
         var acpSignedOut = false
         var lookupFailure: Exception? = null
         var routes = listOf(Route("claude"), Route("codex"))
         private val project = Proxy.newProxyInstance(
             Project::class.java.classLoader,
             arrayOf(Project::class.java),
-        ) { _, method, _ -> if (method.name == "getBasePath") "." else null } as Project
+        ) { _, method, _ -> if (method.name == "getBasePath") directory else null } as Project
 
         suspend fun choose(): Settings {
             val provider = AirCommitProfileProvider(
                 project,
                 { Catalog(routes) },
-                { History() },
+                { history },
                 { settings },
             ) { catalog, owner, path ->
-                AirCommitModelMenu(catalog, owner, path, ::type) { if (servicesAvailable) this else null }
+                AirCommitModelMenu(catalog, owner, path, ::type) {
+                    if (servicesAvailable && (it != Setup::class.java || setupServiceAvailable)) this else null
+                }
             }
             return provider.detachedChoice() as Settings
         }
@@ -213,17 +229,17 @@ internal class AirCommitProfileProviderTest {
             return route.agent == "codex" && needsSetup
         }
 
-        @Suppress("UnusedParameter")
         suspend fun `lookupGenerationSettings-inline`(
             owner: Project,
             route: Route,
             directory: Path,
             source: String,
             option: String?,
-        ): Any {
+        ): Any? {
             check(owner === project && directory.toString() == "." && source == "own")
             queried.add(route.agent)
             lookupFailure?.let { throw it }
+            optionalResult?.let { return it(route, option) }
             val model = when {
                 route.surface == "native" && acpSignedOut -> null
                 route.agent == "codex" -> "gpt-6-luna"
@@ -237,6 +253,7 @@ internal class AirCommitProfileProviderTest {
         private fun type(name: String): Class<*> = when {
             name.endsWith("AgentPromptLaunchSupports") -> Supports::class.java
             name.endsWith("AgentTerminalOneShotPromptProvider") -> Route::class.java
+            name.endsWith("AgentOneShotAgentSetupService") -> Setup::class.java
             name.endsWith("SourceId") -> Source::class.java
             else -> Fixture::class.java
         }

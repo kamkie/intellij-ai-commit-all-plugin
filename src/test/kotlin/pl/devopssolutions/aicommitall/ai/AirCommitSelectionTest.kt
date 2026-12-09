@@ -73,6 +73,8 @@ internal class AirCommitSelectionTest {
 
     @Test
     fun `explicit model and effort are preserved without modifying the stored profile`() {
+        val pinnedModel = parseAirCommitProfile("""{"generationPreferences":{"modelId":"another"}}""")
+        assertEquals(pinnedModel, AirCommitSelection(codex, luna.id, true).profile(pinnedModel))
         val explicit = """{"generationPreferences":{"modelId":"another","reasoningEffort":"HIGH"}}"""
         val profile = parseAirCommitProfile(explicit)
         val selected = AirCommitSelection(codex, luna.id, true).profile(profile)

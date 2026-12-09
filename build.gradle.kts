@@ -165,6 +165,7 @@ dependencies {
     }
 
     testImplementation(kotlin("test"))
+    testImplementation("org.objenesis:objenesis:${providers.gradleProperty("objenesisVersion").get()}")
     integrationTestImplementation(kotlin("test"))
     integrationTestImplementation(platform("io.netty:netty-bom:${integrationTestNettyVersion.get()}"))
     integrationTestImplementation(platform("com.fasterxml.jackson:jackson-bom:${integrationTestJackson2Version.get()}"))
