@@ -29,6 +29,7 @@ import com.intellij.ui.EditorTextComponent
 import com.intellij.vcs.commit.CommitMessageUi
 import java.lang.reflect.Proxy
 import java.time.Duration
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import javax.swing.JComponent
@@ -146,6 +147,31 @@ internal class AiGenerationCompletionServiceTest {
 
         assertEquals(AiGenerationCompletionResult.NoCompletionSignal("generated message"), result)
         assertEquals(0, document.listenerCount)
+    }
+
+    @Test
+    fun `slow streamed draft reads stay unconfirmed when the provider progress is disposed`() {
+        var firstPoll = true
+        val indicator = progressIndicator {
+            if (!firstPoll) throw IllegalStateException("Progress disposed", CancellationException("Project closed"))
+            firstPoll = false
+            true
+        }
+        val ui = TestCommitMessageUi("partial response")
+        var readTime = 0L
+        val reader = CommitMessageUiReader(ui, nanoTime = {
+            readTime += Duration.ofMillis(1_500).toNanos()
+            readTime
+        })
+
+        val result = AiGenerationCompletionObserver().awaitCompletion(
+            snapshot = AiCommitMessageSnapshot("existing draft"),
+            messageReader = reader,
+            runningSignal = ReflectiveActionProgressRunningSignal(TestAction(indicator)),
+            options = immediateOptions(stoppedSignalGracePeriod = Duration.ZERO),
+        )
+
+        assertEquals(AiGenerationCompletionResult.NoCompletionSignal("partial response"), result)
     }
 
     @Test
@@ -351,19 +377,21 @@ internal class AiGenerationCompletionServiceTest {
 
     private fun progressIndicator(vararg runningStates: Boolean): ProgressIndicator {
         var callCount = 0
-        return Proxy.newProxyInstance(
-            ProgressIndicator::class.java.classLoader,
-            arrayOf(ProgressIndicator::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "isRunning" -> runningStates.getOrElse(callCount++) { runningStates.last() }
-                "toString" -> "Test ProgressIndicator"
-                "hashCode" -> runningStates.contentHashCode()
-                "equals" -> false
-                else -> method.defaultReturnValue()
-            }
-        } as ProgressIndicator
+        return progressIndicator { runningStates.getOrElse(callCount++) { runningStates.last() } }
     }
+
+    private fun progressIndicator(isRunning: () -> Boolean): ProgressIndicator = Proxy.newProxyInstance(
+        ProgressIndicator::class.java.classLoader,
+        arrayOf(ProgressIndicator::class.java),
+    ) { _, method, _ ->
+        when (method.name) {
+            "isRunning" -> isRunning()
+            "toString" -> "Test ProgressIndicator"
+            "hashCode" -> isRunning.hashCode()
+            "equals" -> false
+            else -> method.defaultReturnValue()
+        }
+    } as ProgressIndicator
 
     private fun immediateOptions(
         timeout: Duration = Duration.ofSeconds(1),

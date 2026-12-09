@@ -526,11 +526,13 @@ internal class AiGenerationCompletionObserverTest {
 
     @Test
     fun `rejects nonpositive timeout and check interval`() {
-        assertFailsWith<IllegalArgumentException> {
-            testOptions(timeout = Duration.ZERO)
-        }
-        assertFailsWith<IllegalArgumentException> {
-            testOptions(checkInterval = Duration.ZERO)
+        for (invalidDuration in listOf(Duration.ZERO, Duration.ofMillis(-1))) {
+            assertFailsWith<IllegalArgumentException> {
+                testOptions(timeout = invalidDuration)
+            }
+            assertFailsWith<IllegalArgumentException> {
+                testOptions(checkInterval = invalidDuration)
+            }
         }
         assertFailsWith<IllegalArgumentException> {
             testOptions(stoppedSignalGracePeriod = Duration.ofMillis(-1))
