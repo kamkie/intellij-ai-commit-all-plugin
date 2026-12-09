@@ -267,6 +267,29 @@ internal class GitPushCompletionServiceTest {
     }
 
     @Test
+    fun `a queued timeout from a cancelled push waiter cannot complete the next waiter for the same repository`() {
+        val scheduler = ManualGitPushCompletionTimeoutScheduler()
+        val diagnostics = CapturingGitPushCompletionDiagnostics()
+        val tracker = GitPushCompletionTracker(scheduler, diagnostics)
+        val repository = testRepository("shared")
+        val cancelled = tracker.awaitCompletion(listOf(repository), timeoutMillis = 1_000L)
+        val firstTimer = scheduler.scheduled.single()
+
+        assertTrue(cancelled.cancel(false))
+        assertTrue(firstTimer.cancelled)
+        val next = tracker.awaitCompletion(listOf(repository), timeoutMillis = 1_000L)
+        firstTimer.onTimeout()
+
+        assertTrue(cancelled.isCancelled)
+        assertFalse(next.isDone)
+        assertFalse(diagnostics.messages.any { it.contains("timed out") })
+        val result = pushResult(GitPushRepoResult.Type.SUCCESS)
+        tracker.completeRepositoryPush(repository, result)
+        assertEquals(GitPushCompletionResult.Success(mapOf(repository to result)), next.join())
+        assertTrue(scheduler.scheduled.last().cancelled)
+    }
+
+    @Test
     fun `completion listeners are removed when parent disposable is disposed`() {
         val timeoutScheduler = ManualGitPushCompletionTimeoutScheduler()
         val tracker = GitPushCompletionTracker(timeoutScheduler)
@@ -372,7 +395,7 @@ internal class GitPushCompletionServiceTest {
 
     private class ManualGitPushCompletionTimeoutHandle(
         val timeoutMillis: Long,
-        private val onTimeout: () -> Unit,
+        val onTimeout: () -> Unit,
     ) : GitPushCompletionTimeoutHandle {
         var cancelled = false
 

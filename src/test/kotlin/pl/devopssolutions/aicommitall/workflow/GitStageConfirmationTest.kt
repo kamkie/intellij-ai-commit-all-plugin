@@ -264,6 +264,29 @@ internal class GitStageConfirmationTest {
     }
 
     @Test
+    fun `index confirmation for the original rename path keeps the destination and clears the stale worktree flag`() {
+        val root = LightVirtualFile("repo")
+        val source = TestFilePath("/repo/old.txt")
+        val destination = TestFilePath("/repo/new.txt")
+        val other = TestFilePath("/repo/unrelated.txt")
+        val untouched = gitStatus(' ', 'M', other)
+        val stale = stageState(root, gitStatus(' ', 'R', destination, source), untouched)
+        val operations = CapturingOperations(stale)
+        operations.indexConfirmations[source.normalizedPath()] = GitIndexConfirmation.STAGED
+
+        val result = confirmation(operations, attempts = 1).confirm(mapOf(root to listOf(source)))
+
+        val statuses = requireNotNull(result).rootStates.getValue(root).statuses
+        assertEquals(setOf(destination, other), statuses.keys)
+        val rename = statuses.getValue(destination)
+        assertEquals(source, rename.origPath)
+        assertEquals('R', rename.index)
+        assertEquals(' ', rename.workTree)
+        assertSame(untouched, statuses.getValue(other))
+        assertEquals(0, operations.refreshCallCount)
+    }
+
+    @Test
     fun `does not wait for tracker resync after git index confirms staged content`() {
         val root = LightVirtualFile("repo")
         val modified = TestFilePath("/repo/modified.txt")

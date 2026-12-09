@@ -970,7 +970,8 @@ internal abstract class AiCommitAllWorkflowRunnerFixture {
             expectedFailure: RuntimeException,
             restartMode: AiCommitAllWorkflowMode = mode,
         ) {
-            val runner = runner(dependencies)
+            // Exercise the same future and exception handoff that the IDE uses.
+            val runner = AiCommitAllWorkflowRunner(dependencies)
 
             val first = runner.start(mode, testDataContext())
             val thrown = assertFailsWith<CompletionException> {
