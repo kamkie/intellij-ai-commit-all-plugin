@@ -38,6 +38,7 @@ import com.intellij.openapi.actionSystem.DataProvider
 import com.intellij.openapi.actionSystem.DataSink
 import com.intellij.openapi.actionSystem.DataSnapshotProvider
 import com.intellij.openapi.actionSystem.KeyboardShortcut
+import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.actionSystem.TimerListener
 import com.intellij.openapi.actionSystem.UiDataProvider
@@ -395,25 +396,79 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
             val action = TestAction("Generate Commit Message")
             val inputEvent = testInputEvent()
 
-            val context = AiCommitMessageActionInvocationContextFactory.createInvocationContext(
-                actionReference = AiCommitMessageActionReference(
-                    action = action,
-                    actionId = "Vcs.LLMCommitMessageAction",
+            val context = AiCommitMessageActionInvocationContextFactory.createDataContext(
+                testProxy(),
+                testProxy(),
+                testWorkflowUi(TestCommitMessageTextAccessor()),
+            )
+            val event = requireNotNull(
+                AiCommitMessageActionInvocationContextFactory.createDispatchEvent(
+                    AiCommitMessageActionReference(action, "Vcs.LLMCommitMessageAction"),
+                    context,
+                    inputEvent,
                 ),
-                project = testProxy(),
-                workflowHandler = testProxy(),
-                workflowUi = testWorkflowUi(TestCommitMessageTextAccessor()),
-                inputEvent = inputEvent,
             )
 
-            assertSame(context.dataContext, context.event.dataContext)
-            assertEquals(ActionPlaces.CHANGES_VIEW_TOOLBAR, context.event.place)
-            assertSame(inputEvent, context.event.inputEvent)
-            assertFalse(action.templatePresentation === context.event.presentation)
+            assertSame(context, event.dataContext)
+            assertEquals(ActionPlaces.CHANGES_VIEW_TOOLBAR, event.place)
+            assertSame(inputEvent, event.inputEvent)
+            assertFalse(action.templatePresentation === event.presentation)
 
-            context.event.presentation.text = "Mutated Presentation"
-
+            event.presentation.text = "Mutated Presentation"
             assertEquals("Generate Commit Message", action.templatePresentation.text)
+        }
+    }
+
+    @Test
+    fun `rebinds a detached toolbar to the current commit control after selection preparation`() {
+        withDataManagerApplication {
+            val project = testProxy<Project>()
+            val handler = testProxy<CommitWorkflowHandler>()
+            val document = DocumentImpl("draft")
+            val control = TestCommitMessageControl(document)
+            val ui = testWorkflowUi(control)
+            val toolbar = TestToolbar()
+            val click = testInputEvent(toolbar)
+            val parent = testDataContext(PlatformCoreDataKeys.CONTEXT_COMPONENT to toolbar)
+            val context = AiCommitMessageActionInvocationContextFactory.createDataContext(project, handler, ui, parent)
+            toolbar.attached = false
+
+            val event = requireNotNull(
+                AiCommitMessageActionInvocationContextFactory.createDispatchEvent(
+                    AiCommitMessageActionReference(TestAction("Generate"), "copilot.git.commit.button"),
+                    context,
+                    click,
+                ),
+            )
+
+            assertSame(control, event.getData(PlatformCoreDataKeys.CONTEXT_COMPONENT))
+            assertNull(event.inputEvent)
+            assertSame(project, event.project)
+            assertSame(ui, event.getData(VcsDataKeys.COMMIT_WORKFLOW_UI))
+            assertSame(handler, event.getData(VcsDataKeys.COMMIT_WORKFLOW_HANDLER))
+            assertSame(control, event.getData(VcsDataKeys.COMMIT_MESSAGE_CONTROL))
+            assertSame(document, event.getData(VcsDataKeys.COMMIT_MESSAGE_DOCUMENT))
+        }
+    }
+
+    @Test
+    fun `stops before dispatch when the toolbar and commit UI are no longer showing`() {
+        withDataManagerApplication {
+            val parent = testDataContext(PlatformCoreDataKeys.CONTEXT_COMPONENT to JButton())
+            val context = AiCommitMessageActionInvocationContextFactory.createDataContext(
+                testProxy(),
+                testProxy(),
+                testWorkflowUi(TestCommitMessageTextAccessor()),
+                parent,
+            )
+
+            val event = AiCommitMessageActionInvocationContextFactory.createDispatchEvent(
+                AiCommitMessageActionReference(TestAction("Generate"), "copilot.git.commit.button"),
+                context,
+                null,
+            )
+
+            assertNull(event)
         }
     }
 
@@ -517,12 +572,20 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         override fun actionPerformed(event: AnActionEvent) = Unit
     }
 
+    private class TestToolbar : JButton() {
+        var attached = true
+        override fun isShowing(): Boolean = attached
+    }
+
     private class TestCommitMessageControl :
+        javax.swing.JPanel,
         CommitMessageUi,
         CommitMessageI {
-        constructor()
+        constructor() : super()
 
-        constructor(document: DocumentImpl) {
+        override fun isShowing(): Boolean = true
+
+        constructor(document: DocumentImpl) : super() {
             testEditorField = TestEditorField(document)
         }
 
@@ -595,8 +658,8 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         return DataContext { dataId -> data[dataId] }
     }
 
-    private fun testInputEvent(): MouseEvent = MouseEvent(
-        JButton("AI"),
+    private fun testInputEvent(source: JButton = TestToolbar()): MouseEvent = MouseEvent(
+        source,
         MouseEvent.MOUSE_CLICKED,
         0L,
         0,
@@ -644,7 +707,9 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
             error("Focus data context is not needed for invocation context tests.")
         }
 
-        override fun getDataContext(component: java.awt.Component): DataContext = DataContext.EMPTY_CONTEXT
+        override fun getDataContext(component: java.awt.Component): DataContext = DataContext { id ->
+            component.takeIf { PlatformCoreDataKeys.CONTEXT_COMPONENT.name == id }
+        }
 
         override fun getDataContext(
             component: java.awt.Component,

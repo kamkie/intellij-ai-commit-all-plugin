@@ -15,8 +15,6 @@
  */
 package pl.devopssolutions.aicommitall.ai
 
-import com.intellij.openapi.actionSystem.ActionPlaces
-import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.ex.ActionUtil
@@ -286,15 +284,19 @@ private object IntellijAiActionSystemInvoker : AiActionSystemInvoker {
         dataContext: DataContext,
         inputEvent: InputEvent?,
     ): AiCommitMessageActionInvocationResult {
-        val event = AnActionEvent.createEvent(
-            actionReference.action,
+        val event = AiCommitMessageActionInvocationContextFactory.createDispatchEvent(
+            actionReference,
             dataContext,
-            actionReference.action.templatePresentation.clone(),
-            ActionPlaces.CHANGES_VIEW_TOOLBAR,
-            ActionUiKind.NONE,
             inputEvent,
-        )
-        val workflowUi = requireNotNull(VcsDataKeys.COMMIT_WORKFLOW_UI.getData(dataContext))
+        ) ?: return AiCommitMessageActionInvocationResult.MissingAction
+        return invoke(actionReference, event)
+    }
+
+    private fun invoke(
+        actionReference: AiCommitMessageActionReference,
+        event: AnActionEvent,
+    ): AiCommitMessageActionInvocationResult {
+        val workflowUi = requireNotNull(event.getData(VcsDataKeys.COMMIT_WORKFLOW_UI))
         val providerRun = ProviderGenerationRun.prepare(actionReference, event, workflowUi)
         val action = if (actionReference.actionId == CommitMessageProvider.Air.actionId) {
             AirCommitRequest.action(actionReference.action, event, workflowUi)
@@ -306,7 +308,7 @@ private object IntellijAiActionSystemInvoker : AiActionSystemInvoker {
         val snapshot = AiCommitMessagePreparation.prepareInitialSnapshot(
             messageUi,
             AiCommitAllSettings.getInstance().clearCommitMessageBeforeGeneration(),
-            dataContext,
+            event.dataContext,
         )
         val edits = CommitMessageUserEditSignalFactory.create(
             messageUi,
