@@ -29,6 +29,7 @@ import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
 import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
+import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
 import java.awt.event.InputEvent
 import java.time.Duration
 
@@ -295,7 +296,12 @@ private object IntellijAiActionSystemInvoker : AiActionSystemInvoker {
         )
         val workflowUi = requireNotNull(VcsDataKeys.COMMIT_WORKFLOW_UI.getData(dataContext))
         val providerRun = ProviderGenerationRun.prepare(actionReference, event, workflowUi)
-            ?: return AiCommitMessageActionInvocationResult.NoCompletionSignal
+        val action = if (actionReference.actionId == CommitMessageProvider.Air.actionId) {
+            AirCommitRequest.action(actionReference.action, event, workflowUi)
+        } else {
+            actionReference.action
+        }
+        if (providerRun == null || action == null) return AiCommitMessageActionInvocationResult.NoCompletionSignal
         val messageUi = workflowUi.commitMessageUi
         val snapshot = AiCommitMessagePreparation.prepareInitialSnapshot(
             messageUi,
@@ -309,7 +315,7 @@ private object IntellijAiActionSystemInvoker : AiActionSystemInvoker {
         )
         var observing = false
         return try {
-            val result = ActionUtil.performAction(actionReference.action, event)
+            val result = ActionUtil.performAction(action, event)
             if (result.isPerformed) {
                 val invocation = AiCommitMessageActionInvocationResult.Invoked(
                     actionReference.action,

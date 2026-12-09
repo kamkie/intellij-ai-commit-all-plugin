@@ -1,0 +1,203 @@
+/*
+ * Copyright 2026 DevOps Solutions Kamil Kiewisz
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package pl.devopssolutions.aicommitall.ai
+
+import com.google.gson.JsonObject
+import com.intellij.openapi.project.Project
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import java.lang.reflect.Proxy
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+internal class AirCommitProfileProviderTest {
+    @Test
+    fun `automatic request uses the menu and leaves the original choice untouched`() = runBlocking {
+        val fixture = Fixture()
+        val chosen = fixture.choose().stateFlow.value
+        val profile = requireNotNull(chosen.getManualLaunchProfile())
+        assertEquals("codex", profile.get("agentId").asString)
+        val prefs = profile.getAsJsonObject("generationPreferences")
+        assertEquals("gpt-6-luna", prefs.get("modelId").asString)
+        assertEquals("LOW", prefs.get("reasoningEffort").asString)
+        assertTrue(fixture.settings.stateFlow.value.autoPick)
+        assertNull(fixture.settings.stateFlow.value.manualProfile)
+    }
+
+    @Test
+    fun `unready Codex chooses Claude without sending a generation request`() = runBlocking {
+        val fixture = Fixture()
+        fixture.needsSetup = true
+        val chosen = fixture.choose().stateFlow.value.getManualLaunchProfile()
+        val prefs = requireNotNull(chosen).getAsJsonObject("generationPreferences")
+        assertEquals("claude-haiku", prefs.get("modelId").asString)
+        assertEquals(listOf("claude"), fixture.queried)
+    }
+
+    @Test
+    fun `explicit unavailable Air route and missing optional setup service stop before a model query`() = runBlocking {
+        val fixture = Fixture()
+        fixture.settings.stateFlow.value = State(false, """{"agentId":"missing"}""")
+        assertFailsWith<CancellationException> { fixture.choose() }
+        fixture.settings.stateFlow.value = State(false, null)
+        assertFailsWith<CancellationException> { fixture.choose() }
+        fixture.settings.stateFlow.value = State(true, null)
+        fixture.servicesAvailable = false
+        assertFailsWith<CancellationException> { fixture.choose() }
+        assertTrue(fixture.queried.isEmpty())
+    }
+
+    @Test
+    fun `explicit Claude route retains its manually configured model`() = runBlocking {
+        val fixture = Fixture()
+        val selected = AirCommitSelection(AirCommitRoute("claude", "acp.v1.claude", "native"), "claude-opus", false)
+        val saved = State(false, selected.profile(null).toString())
+        fixture.settings.stateFlow.value = saved
+        assertEquals(saved.getManualLaunchProfile(), fixture.choose().stateFlow.value.getManualLaunchProfile())
+        assertEquals(listOf("claude"), fixture.queried)
+    }
+
+    @Test
+    fun `a provisioned ACP route with a sign-in-only empty menu yields to a ready terminal route`() = runBlocking {
+        val fixture = Fixture()
+        fixture.routes = listOf(Route("codex"), Route("claude"), Route("claude", "terminal"))
+        fixture.needsSetup = true
+        fixture.acpSignedOut = true
+        val profile = requireNotNull(fixture.choose().stateFlow.value.getManualLaunchProfile())
+        assertEquals("terminal", profile.get("interactionSurfaceId").asString)
+        assertEquals("claude-haiku", profile.getAsJsonObject("generationPreferences").get("modelId").asString)
+    }
+
+    class State(@JvmField val autoPick: Boolean, @JvmField val manualProfile: String?) {
+        fun getManualLaunchProfile(): JsonObject? = manualProfile?.let(::parseAirCommitProfile)
+    }
+
+    class Settings {
+        val stateFlow = MutableStateFlow(State(true, null))
+
+        fun pickManual(profile: JsonObject) {
+            stateFlow.value = State(false, profile.toString())
+        }
+    }
+
+    class History {
+        @JvmField
+        val lastSuccessfulDefaultAgentId: String = "claude"
+        val stateFlow = MutableStateFlow(this)
+    }
+
+    class Route(val agent: String, val surface: String = "native") {
+        fun `getAgentId-inline`() = agent
+
+        fun `getTargetId-inline`() = if (surface == "native") "acp.v1.$agent" else "terminal.$agent"
+
+        fun `getInteractionSurfaceId-inline`() = surface
+    }
+
+    class Catalog(private val routes: List<Route>) {
+        fun availablePromptRoutes(ignored: Set<String>): List<Route> = routes.filterNot { it.agent in ignored }
+    }
+
+    object Supports {
+        fun find(route: Route): Any? = route.takeIf { it.surface == "terminal" }
+    }
+
+    class Source private constructor() {
+        companion object {
+            private const val OWN: String = "own"
+            fun `getOWN_CONFIGURATION-inline`() = OWN
+        }
+    }
+
+    class Hit(@JvmField val snapshot: Snapshot)
+    class Snapshot(id: String?) {
+        @JvmField val models = id?.let { listOf(Model(it)) }.orEmpty()
+
+        @JvmField val modelChoicesAuthoritative = id != null
+
+        @JvmField val reportedReasoningEfforts = if (id == "gpt-6-luna") setOf(Effort.LOW) else null
+    }
+
+    enum class Effort { LOW }
+
+    class Model(@JvmField val id: String) {
+        @JvmField val displayName = id
+
+        @JvmField val supportedReasoningEfforts = emptySet<Effort>()
+    }
+
+    class Fixture {
+        val settings = Settings()
+        val queried = mutableListOf<String>()
+        var needsSetup = false
+        var servicesAvailable = true
+        var acpSignedOut = false
+        var routes = listOf(Route("claude"), Route("codex"))
+        private val project = Proxy.newProxyInstance(
+            Project::class.java.classLoader,
+            arrayOf(Project::class.java),
+        ) { _, method, _ -> if (method.name == "getBasePath") "." else null } as Project
+
+        suspend fun choose(): Settings {
+            val provider = AirCommitProfileProvider(
+                project,
+                { Catalog(routes) },
+                { History() },
+                { settings },
+            ) { catalog, owner, path ->
+                AirCommitModelMenu(catalog, owner, path, ::type) { if (servicesAvailable) this else null }
+            }
+            return provider.detachedChoice() as Settings
+        }
+
+        suspend fun needsSetup(route: Route, directory: Path): Boolean {
+            check(directory.toString() == ".")
+            return route.agent == "codex" && needsSetup
+        }
+
+        @Suppress("UnusedParameter")
+        suspend fun `lookupGenerationSettings-inline`(
+            owner: Project,
+            route: Route,
+            directory: Path,
+            source: String,
+            option: String?,
+        ): Any {
+            check(owner === project && directory.toString() == "." && source == "own")
+            queried.add(route.agent)
+            val model = when {
+                route.surface == "native" && acpSignedOut -> null
+                route.agent == "codex" -> "gpt-6-luna"
+                else -> "claude-haiku"
+            }
+            return Hit(Snapshot(model))
+        }
+
+        suspend fun `cliAvailability-inline`(agent: String): Boolean = agent == "claude"
+
+        private fun type(name: String): Class<*> = when {
+            name.endsWith("AgentPromptLaunchSupports") -> Supports::class.java
+            name.endsWith("AgentTerminalOneShotPromptProvider") -> Route::class.java
+            name.endsWith("SourceId") -> Source::class.java
+            else -> Fixture::class.java
+        }
+    }
+}
