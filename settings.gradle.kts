@@ -16,11 +16,12 @@ dependencyResolutionManagement {
                 includeModule("org.jetbrains.intellij.plugins", "verifier-cli")
             }
         }
-        mavenCentral()
-
+        // Resolve Central artifacts from Google's mirror and give IDE installers their native repositories.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "GoogleMavenCentralMirror" }
         intellijPlatform {
             defaultRepositories()
         }
+        mavenCentral()
     }
 }
 
