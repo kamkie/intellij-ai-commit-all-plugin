@@ -49,7 +49,7 @@ internal object CommitMessageUserEditSignalFactory {
             editorInput
         } else {
             CommitMessageUserEditDetector {
-                editorInput.isUserEditEventInProgress() || !isProviderWrite(providerAction) || !ownsRequest()
+                editorInput.isUserEditEventInProgress() || !isProviderWrite(providerAction.name) || !ownsRequest()
             }
         }
         return DocumentCommitMessageUserEditSignal(document, detector) {
@@ -57,7 +57,7 @@ internal object CommitMessageUserEditSignalFactory {
         }
     }
 
-    private fun isCopilotSuccessWrite(frames: Array<StackTraceElement>): Boolean {
+    internal fun isCopilotSuccessWrite(frames: Array<StackTraceElement>): Boolean {
         val inSuccess = frames.any { it.className == COPILOT_SUCCESS_CALLBACK && it.methodName == "invokeSuspend" }
         val setsDraft = frames.any { it.className == COMMIT_MESSAGE_CLASS && it.methodName == "setCommitMessage" }
         return inSuccess && setsDraft
@@ -67,10 +67,13 @@ internal object CommitMessageUserEditSignalFactory {
     private const val COPILOT_ACTION_CLASS = "com.github.copilot.git.GitCommitGenerateAction"
     private const val COPILOT_SUCCESS_CALLBACK = COPILOT_ACTION_CLASS + "\$actionPerformed\$job\$1\$1"
 
-    private fun isProviderWrite(action: Class<*>): Boolean = Thread.currentThread().stackTrace.any { frame ->
-        val actionWrite = frame.className == action.name || frame.className.startsWith(action.name + "$")
+    internal fun isProviderWrite(
+        actionClassName: String,
+        frames: Array<StackTraceElement> = Thread.currentThread().stackTrace,
+    ): Boolean = frames.any { frame ->
+        val actionWrite = frame.className == actionClassName || frame.className.startsWith(actionClassName + "$")
         // Air writes through its draft object. Copilot writes in its action coroutine.
-        val airDraftWrite = action.name.startsWith("com.intellij.air.vcs.commit.") &&
+        val airDraftWrite = actionClassName.startsWith("com.intellij.air.vcs.commit.") &&
             frame.className.startsWith("com.intellij.air.vcs.commit.CommitMessageDraftState")
         actionWrite || airDraftWrite
     }

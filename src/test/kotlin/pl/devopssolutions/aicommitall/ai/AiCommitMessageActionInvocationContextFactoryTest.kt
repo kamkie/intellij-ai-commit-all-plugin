@@ -22,6 +22,7 @@ import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionPopupMenu
 import com.intellij.openapi.actionSystem.ActionToolbar
+import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
@@ -32,8 +33,10 @@ import com.intellij.openapi.actionSystem.DataProvider
 import com.intellij.openapi.actionSystem.DataSink
 import com.intellij.openapi.actionSystem.DataSnapshotProvider
 import com.intellij.openapi.actionSystem.KeyboardShortcut
+import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.actionSystem.TimerListener
 import com.intellij.openapi.actionSystem.UiDataProvider
+import com.intellij.openapi.actionSystem.UpdateSession
 import com.intellij.openapi.application.Application
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.impl.DocumentImpl
@@ -48,7 +51,9 @@ import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.vcs.commit.CommitMessageUi
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
+import kotlinx.coroutines.Job
 import org.jetbrains.concurrency.Promise
+import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
 import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
 import java.awt.event.MouseEvent
 import java.lang.reflect.Proxy
@@ -61,6 +66,105 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 internal class AiCommitMessageActionInvocationContextFactoryTest {
+    @Test
+    fun `native presentations control preselection and shortcut promotion for the selected provider`() {
+        val air = TestAction("Air")
+        val copilot = TestAction("Copilot")
+        val actions = mapOf(
+            requireNotNull(CommitMessageProvider.Air.actionId) to air,
+            requireNotNull(CommitMessageProvider.Copilot.actionId) to copilot,
+        )
+        val settings = AiCommitAllSettings()
+        withDataManagerApplication(actions, settings) {
+            val empty = emptyList<Any>()
+            val inclusion = mapOf("getIncludedChanges" to empty, "getIncludedUnversionedFiles" to empty)
+            val ui = testProxy<CommitWorkflowUi>(inclusion)
+            val current = Presentation()
+            val event = AnActionEvent(
+                DataContext.EMPTY_CONTEXT,
+                Presentation(),
+                ActionPlaces.CHANGES_VIEW_TOOLBAR,
+                ActionUiKind.NONE,
+                null,
+                0,
+                ActionManager.getInstance(),
+            )
+            var expected: AnAction = copilot
+            val nativeUpdates = object : UpdateSession {
+                override fun presentation(action: AnAction): Presentation {
+                    assertSame(expected, action)
+                    return current
+                }
+            }
+            event.updateSession = nativeUpdates
+            val discovery = AiCommitMessageActionDiscoveryService()
+            val noDirectUpdate = { error("The shortcuts must reuse the native update session or its cached result") }
+            settings.updateProviderPreference(CommitMessageProvider.Copilot)
+            current.isEnabledAndVisible = true
+            assertTrue(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+            assertTrue(discovery.availableForSelection(ui, null, true, noDirectUpdate))
+            event.updateSession = UpdateSession.EMPTY
+            assertTrue(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+            event.updateSession = nativeUpdates
+
+            current.isEnabled = false
+            assertFalse(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+            assertFalse(discovery.availableForSelection(ui, null, true, noDirectUpdate))
+
+            settings.updateProviderPreference(CommitMessageProvider.Air)
+            expected = air
+            current.isVisible = false
+            assertFalse(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+            current.isVisible = true
+            assertFalse(discovery.availableForSelection(ui, event, false, noDirectUpdate))
+            // A disabled Air action with no compatible native candidate service cannot authorize staging.
+            assertFalse(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+            current.isEnabled = true
+            assertTrue(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+        }
+    }
+
+    @Test
+    fun `Copilot action binding observes only the native job for the invoking project`() {
+        val project = testProxy<Project>()
+        val other = testProxy<Project>()
+        val owner = testProxy<CommitWorkflowUi>()
+        val action = TestCopilotAction()
+        val reference = AiCommitMessageActionReference(action, requireNotNull(CommitMessageProvider.Copilot.actionId))
+        val manager = TestActionManager()
+        fun event(context: DataContext) = AnActionEvent(
+            context,
+            Presentation(),
+            ActionPlaces.CHANGES_VIEW_TOOLBAR,
+            ActionUiKind.NONE,
+            null,
+            0,
+            manager,
+        )
+
+        assertNull(ProviderGenerationRun.prepare(reference, event(DataContext.EMPTY_CONTEXT), owner))
+        val projectEvent = event(testDataContext(CommonDataKeys.PROJECT to project))
+        action.cancelTokens[other] = Job()
+        val ready = requireNotNull(ProviderGenerationRun.prepare(reference, projectEvent, owner))
+        val job = Job()
+        action.cancelTokens[project] = job
+        assertNull(ProviderGenerationRun.prepare(reference, projectEvent, owner))
+        val observed = ready.afterDispatch()
+        assertTrue(ready.ownsRequest())
+        assertEquals(AiGenerationRunningState.Running, observed.state())
+        job.cancel()
+        action.cancelTokens.remove(project)
+        assertFalse(ready.ownsRequest())
+        assertEquals(AiGenerationRunningState.Unavailable, observed.state())
+        assertTrue(requireNotNull(action.cancelTokens[other]).isActive)
+        action.cancelTokens.remove(other)?.cancel()
+    }
+
+    private class TestCopilotAction : AnAction() {
+        val cancelTokens = mutableMapOf<Project, Job>()
+        override fun actionPerformed(event: AnActionEvent) = Unit
+    }
+
     @Test
     fun `background shortcut promotion uses the availability of the matching UI and saved preference`() {
         val availability = ProviderAvailabilityByWorkflow()
@@ -308,8 +412,12 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         false,
     )
 
-    private fun withDataManagerApplication(block: () -> Unit) {
-        if (ApplicationManager.getApplication() != null) {
+    private fun withDataManagerApplication(
+        actions: Map<String, AnAction> = emptyMap(),
+        settings: AiCommitAllSettings = AiCommitAllSettings(),
+        block: () -> Unit,
+    ) {
+        if (actions.isEmpty() && ApplicationManager.getApplication() != null) {
             block()
             return
         }
@@ -318,7 +426,8 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         ApplicationManager.setApplication(
             testApplication(
                 dataManager = TestDataManager(),
-                actionManager = TestActionManager(),
+                actionManager = TestActionManager(actions),
+                settings = settings,
             ),
             disposable,
         )
@@ -423,7 +532,7 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
-    private class TestActionManager : ActionManager() {
+    private class TestActionManager(private val actions: Map<String, AnAction> = emptyMap()) : ActionManager() {
         override fun createActionPopupMenu(
             place: String,
             group: ActionGroup,
@@ -435,9 +544,9 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
             horizontal: Boolean,
         ): ActionToolbar = error("Action toolbars are not needed for invocation context tests.")
 
-        override fun getAction(actionId: String): AnAction? = null
+        override fun getAction(actionId: String): AnAction? = actions[actionId]
 
-        override fun getId(action: AnAction): String? = null
+        override fun getId(action: AnAction): String? = actions.entries.firstOrNull { it.value === action }?.key
 
         override fun registerAction(
             actionId: String,
@@ -483,18 +592,14 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
     private fun testApplication(
         dataManager: DataManager,
         actionManager: ActionManager,
+        settings: AiCommitAllSettings,
     ): Application = Proxy.newProxyInstance(
         Application::class.java.classLoader,
         arrayOf(Application::class.java),
     ) { _, method, arguments ->
         when (method.name) {
-            "getService" -> when (arguments?.firstOrNull()) {
-                DataManager::class.java -> dataManager
-                ActionManager::class.java -> actionManager
-                else -> null
-            }
-
-            "getServiceIfCreated" -> when (arguments?.firstOrNull()) {
+            "getService", "getServiceIfCreated" -> when (arguments?.firstOrNull()) {
+                AiCommitAllSettings::class.java -> settings
                 DataManager::class.java -> dataManager
                 ActionManager::class.java -> actionManager
                 else -> null
