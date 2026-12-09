@@ -1,7 +1,6 @@
 # Support
 
-Install the stable `v0.1.0` release from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all) or [GitHub Releases](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0).
-Marketplace lists the signed Stable package as [update 1187809](https://plugins.jetbrains.com/plugin/34800-ai-commit-all/versions).
+Find stable builds on [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all/versions) or download the ZIP from [GitHub Releases](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/latest).
 
 For user-facing problem paths and FAQ entries, see
 [Troubleshooting And FAQ](troubleshooting.md). This page owns support status,
@@ -11,15 +10,15 @@ it does not repeat the troubleshooting FAQ.
 ## Current Support Status
 
 - Support is best-effort.
-- The latest stable release is `v0.1.0`. The [v0.2.0 candidate](validation/reports/2026-12-09-v0.2.0-candidate.md) is in preparation.
+- The [v0.2.0 validation report](validation/reports/2026-12-09-v0.2.0-candidate.md) lists the tested provider configurations and manual coverage gaps.
 - Current IntelliJ Platform target: `2026.2`, build branch `262`.
 - Current IDE scope: JetBrains IDEs with the VCS Commit tool window and
   compatible commit workflow APIs. The release verifier gate covers IntelliJ
-  IDEA, PyCharm, and WebStorm `2026.2`, plus IDEA `2026.3.1` for the development version.
+  IDEA, PyCharm, and WebStorm `2026.2`, plus IDEA `2026.3.1` for v0.2.0.
 - PyCharm 2026.2 is published and its local verifier and UI lanes pass. Its
   required lane remains part of the full release-readiness matrix.
 - Current VCS scope: Git only, including multiple Git roots.
-- Version 0.1.0 requires JetBrains AI Assistant. The development version supports Air, JetBrains AI Assistant, and GitHub Copilot as optional providers, including Copilot in free IntelliJ IDEA.
+- Version 0.1.0 requires JetBrains AI Assistant. Version 0.2.0 supports Air, JetBrains AI Assistant, and GitHub Copilot as optional providers, including Copilot in free IntelliJ IDEA.
 - Release validation checklist execution remains required before release-readiness claims for
   final control rendering, staging-area modes, shortcut takeover, AI Assistant
   unavailable states, and full commit/push UI behavior.
@@ -31,10 +30,9 @@ it does not repeat the troubleshooting FAQ.
   The release workflow runs only from `main` at the requested annotated release
   tag, validates documentation, formatting, Detekt, tests, coverage, plugin
   structure, packaging, and the supported IDE verifier matrix before signing and
-  publishing. The protected GitHub publication credentials are not configured;
-  the first Stable upload used externally held encrypted signing credentials
-  and the maintainer-directed validation route. Artifact checks, the verified
-  signature, publication status, and validation gaps are recorded in the
+  publishing. GitHub Actions uses signing and upload credentials from the
+  `jetbrains-marketplace` environment, which accepts deployments from `main`.
+  The first Stable upload is documented in the
   [v0.1.0 validation report](validation/reports/2026-10-05-v0.1.0.md).
 
 See [README](../README.md) for the current supported scope decisions and

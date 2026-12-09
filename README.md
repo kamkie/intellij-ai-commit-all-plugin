@@ -11,13 +11,9 @@
 
 ## Status
 
-Install `v0.1.0`, the current stable release, from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all) or download its ZIP from [GitHub Releases](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0).
+Install the plugin from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all) or download the ZIP from [GitHub Releases](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/latest).
 
-Version 0.1.0 requires JetBrains AI Assistant. Air and Copilot support described below is available in builds from this branch.
-
-The release base passed the IntelliJ IDEA, PyCharm, and WebStorm `2026.2`
-verifier gates and automated UI matrix. Current release evidence is recorded in
-the [v0.1.0 validation report](docs/validation/reports/2026-10-05-v0.1.0.md).
+Version 0.1.0 requires JetBrains AI Assistant. Version 0.2.0 adds Air and GitHub Copilot as optional providers. See the [v0.2.0 validation report](docs/validation/reports/2026-12-09-v0.2.0-candidate.md) for the tested IDE builds.
 
 ## Requirements
 
@@ -31,8 +27,8 @@ For Air commit messages, the default is GPT-6 Luna at low effort in Codex. If Co
 
 ## Quick Start
 
-Download `ai-commit-all-0.1.0.zip` from the
-[v0.1.0 GitHub release](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0),
+Download the plugin ZIP from the
+[latest GitHub release](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/latest),
 or build the plugin ZIP locally:
 
 ```powershell

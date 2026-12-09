@@ -4,11 +4,13 @@ All notable public plugin-facing changes are documented in this file.
 
 The format is based on Keep a Changelog. Release tags should use semantic version tags in the form `vMAJOR.MINOR.PATCH` for stable releases or `vMAJOR.MINOR.PATCH-PRERELEASE` for prereleases.
 
-The current stable release, `v0.1.0`, is available on [GitHub](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0) and [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all).
+Stable builds are available on [GitHub Releases](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/latest) and [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all).
 
 This changelog records plugin source and runtime behavior changes, public plugin documentation changes, compatibility and support changes, and CI or release pipeline changes that affect the plugin artifact or publication. Internal AI-agent documentation, repository workflow notes, plans, proposals, ADR maintenance, scenario-register tracking, and test-case inventory changes are intentionally omitted unless they also change public plugin behavior or release artifacts.
 
 ## [Unreleased]
+
+## [v0.2.0] - 2026-12-09
 
 ### Changed
 
