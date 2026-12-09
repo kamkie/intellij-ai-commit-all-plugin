@@ -62,6 +62,7 @@ import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.assertContains
@@ -103,6 +104,15 @@ class ReleaseMatrixUiHarnessTest {
                 releaseMatrixCiServer()
             }
         }
+    }
+
+    @Test
+    fun shortStarter263ContextNamesAreDistinctAcrossIndependentFixtures() {
+        val sequence = AtomicInteger()
+        val folders = (0..36).map { next -> starterContextName("2026.3.1", "fixture-$next", sequence) }
+        assertEquals(37, folders.distinct().size)
+        assertTrue(folders.all { it.length == 2 })
+        assertEquals("a-long-fixture", starterContextName("2026.2.3", "a-long-fixture", sequence))
     }
 
     @Test
@@ -1149,10 +1159,7 @@ class ReleaseMatrixUiHarnessTest {
                 message = "fake AI action observes staging-area Commit UI paths",
                 timeout = 60.seconds,
                 interval = 100.milliseconds,
-                errorMessage = {
-                    "invocations=${probe.fakeAiInvocationCount()}, " +
-                        "paths=${probe.commitUiPathsAtFakeAiInvocation()}"
-                },
+                errorMessage = { probe.firstInvocationDiagnostic(project, initialInvocationCount) },
             ) {
                 probe.fakeAiInvocationCount() > initialInvocationCount
             }
@@ -1294,7 +1301,7 @@ class ReleaseMatrixUiHarnessTest {
                     message = "fake AI action is invoked for $testNameSuffix",
                     timeout = 30.seconds,
                     interval = 100.milliseconds,
-                    errorMessage = { "invocations=${probe.fakeAiInvocationCount()}" },
+                    errorMessage = { probe.firstInvocationDiagnostic(project, initialInvocationCount) },
                 ) {
                     probe.fakeAiInvocationCount() > initialInvocationCount
                 }
@@ -1338,6 +1345,12 @@ class ReleaseMatrixUiHarnessTest {
         }
         return project
     }
+
+    private fun RemoteFakeAiAssistantProbe.firstInvocationDiagnostic(project: Project, initial: Int): String = "initialInvocations=$initial, invocations=${fakeAiInvocationCount()}, " +
+        "registered=${isCommitMessageActionRegistered()}, pathsAtInvocation=${commitUiPathsAtFakeAiInvocation()}, " +
+        "controlEnabled=${isAiCommitAllControlEnabled(project)}, " +
+        "description=${aiCommitAllControlAccessibleDescription(project)}, " +
+        "handler=${commitWorkflowHandlerClassName(project)}, hasCommittableContent=${hasCommittableContent(project)}"
 
     private fun Driver.visibleAiCommitAllControl(project: Project) {
         val probe = utility(RemoteFakeAiAssistantProbe::class)
@@ -1517,6 +1530,9 @@ class ReleaseMatrixUiHarnessTest {
         Files.deleteIfExists(licenseRestartMarker)
         Files.deleteIfExists(licenseRestartShutdownRequestPath(licenseRestartMarker))
         var restartedPreflightRun: BackgroundRun? = null
+        // Both sides of a license restart must reopen the same Starter system directory.
+        val contextName = starterContextName(ideVersion, testName, releaseMatrixContextSequence)
+        println("AI Commit All release-matrix Starter context: test=$testName, starterContext=$contextName")
 
         runLicenseRestartOuterLifecycle(
             hasExactRestartMarker = {
@@ -1543,8 +1559,7 @@ class ReleaseMatrixUiHarnessTest {
             },
         ) { freshContext ->
             val context = Starter.newContext(
-                // Starter 263 appends the JUnit class and method names to this directory.
-                testName = if (ideVersion == "2026.3.1") "ui" else testName,
+                testName = contextName,
                 testCase = TestCase(
                     ideProductProvider(ideProductCode),
                     bootstrapProjectDirectory?.let { directory -> LocalProjectInfo(directory) } ?: NoProject,
@@ -1780,8 +1795,15 @@ class ReleaseMatrixUiHarnessTest {
                     throw error
                 }
             } else {
-                backgroundRun.useDriverAndCloseIde {
-                    runScenario()
+                try {
+                    backgroundRun.useDriverAndCloseIde {
+                        runScenario()
+                    }
+                } finally {
+                    if (ideVersion == "2026.3.1" && !backgroundRun.process.isAlive) {
+                        // Each isolated fixture can leave over a GiB of indexes. Starter keeps its logs separately.
+                        context.wipeSystemDir()
+                    }
                 }
             }
         }
@@ -2117,6 +2139,16 @@ private val RELEASE_MATRIX_DISABLED_PLUGIN_IDS = setOf(
     "com.intellij.kubernetes",
     "org.jetbrains.plugins.docker.gateway",
 )
+private val releaseMatrixContextSequence = AtomicInteger()
+
+private fun starterContextName(ideVersion: String, testName: String, sequence: AtomicInteger): String {
+    if (ideVersion != "2026.3.1") return testName
+    // Starter 263 appends class and method names. Keep the fixture prefix within the socket path budget.
+    val name = sequence.getAndIncrement().toString(Character.MAX_RADIX).padStart(2, '0')
+    check(name.length == 2) { "Exhausted two-character Starter fixture directories for $testName" }
+    return name
+}
+
 private const val LICENSE_RESTART_MARKER_PROPERTY = "aicommitall.license.restart.marker"
 private const val SYNTHETIC_LICENSE_RESTART_PROOF_PROPERTY = "aicommitall.license.restart.synthetic.proof"
 private const val LICENSE_RESTART_DIALOG_TITLE = "Confirm Restart"
