@@ -33,21 +33,34 @@ object LiveAirTestAgent {
         val app = ApplicationManager.getApplication()
         val settings = app.getService(loader.loadClass("com.intellij.air.settings.AgentCommitMessageAgentSettings"))
         val state = (settings.javaClass.getMethod("getStateFlow").invoke(settings) as StateFlow<*>).value ?: return false
-        val profile = state.javaClass.getMethod("getManualLaunchProfile").invoke(state) ?: return false
         val routeType = loader.loadClass("com.intellij.air.shared.session.AgentLaunchRoute")
-        val route = routeType.constructors.single { it.parameterCount == 4 }.newInstance(
-            profile.routeField("getAgentId"),
-            profile.routeField("getLaunchTargetId"),
-            profile.routeField("getInteractionSurfaceId"),
-            null,
-        )
+        val routes = if (state.javaClass.getField("autoPick").getBoolean(state)) {
+            val catalogType = loader.loadClass("com.intellij.air.backend.session.runtime.service.AgentBackendCatalogSnapshots")
+            val catalog = app.getService(catalogType)
+            val advertised = catalogType.getMethod("availablePromptRoutes", Set::class.java).invoke(catalog, emptySet<Any>()) as List<*>
+            advertised.filterNotNull().filter { route ->
+                route.routeField("getInteractionSurfaceId") == "native" && route.routeField("getTargetId").startsWith("acp.v1.")
+            }
+        } else {
+            val profile = state.javaClass.getMethod("getManualLaunchProfile").invoke(state) ?: return false
+            listOf(
+                routeType.constructors.single { it.parameterCount == 4 }.newInstance(
+                    profile.routeField("getAgentId"),
+                    profile.routeField("getLaunchTargetId"),
+                    profile.routeField("getInteractionSurfaceId"),
+                    null,
+                ),
+            )
+        }
         val api = loader.loadClass("com.intellij.air.backend.session.api.AgentOneShotAgentSetupService")
         val service = app.getService(api)
         val probe = api.getMethod("needsSetup", routeType, Path::class.java, Continuation::class.java)
         val directory = Path.of(requireNotNull(project.basePath))
         return runBlocking {
-            !suspendCoroutineUninterceptedOrReturn<Boolean> { completion ->
-                probe.invoke(service, route, directory, completion)
+            routes.any { route ->
+                !suspendCoroutineUninterceptedOrReturn<Boolean> { completion ->
+                    probe.invoke(service, route, directory, completion)
+                }
             }
         }
     }
