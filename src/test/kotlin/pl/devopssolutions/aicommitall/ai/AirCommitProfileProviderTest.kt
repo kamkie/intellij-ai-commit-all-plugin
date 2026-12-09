@@ -76,6 +76,45 @@ internal class AirCommitProfileProviderTest {
     }
 
     @Test
+    fun `explicit harness keeps its exact profile through setup or an unavailable model menu`() = runBlocking {
+        val selected = AirCommitSelection(AirCommitRoute("codex", "acp.v1.codex", "native"), "pinned-model", false)
+        val saved = State(false, selected.profile(null).toString())
+        for (setup in listOf(true, false)) {
+            val fixture = Fixture()
+            fixture.settings.stateFlow.value = saved
+            fixture.needsSetup = setup
+            fixture.acpSignedOut = !setup
+            val chosen = fixture.choose().stateFlow.value
+            assertEquals(saved.getManualLaunchProfile(), chosen.getManualLaunchProfile())
+            assertTrue("claude" !in fixture.queried)
+        }
+    }
+
+    @Test
+    fun `explicit profile survives a failed lookup while actual cancellation still stops the request`() = runBlocking {
+        val fixture = Fixture()
+        val selected = AirCommitSelection(AirCommitRoute("claude", "acp.v1.claude", "native"), "pinned-model", false)
+        val saved = State(false, selected.profile(null).toString())
+        fixture.settings.stateFlow.value = saved
+        fixture.lookupFailure = IllegalStateException("Model menu unavailable")
+        assertEquals(saved.getManualLaunchProfile(), fixture.choose().stateFlow.value.getManualLaunchProfile())
+        fixture.lookupFailure = CancellationException("Commit cancelled")
+        assertFailsWith<CancellationException> { fixture.choose() }
+        assertEquals(listOf("claude", "claude"), fixture.queried)
+    }
+
+    @Test
+    fun `Air owns explicit route types the plugin cannot classify`() = runBlocking {
+        val fixture = Fixture()
+        fixture.routes = listOf(Route("codex"), Route("team-agent", "custom"))
+        val selected = AirCommitSelection(AirCommitRoute("team-agent", "terminal.team-agent", "custom"), null, false)
+        val saved = State(false, selected.profile(null).toString())
+        fixture.settings.stateFlow.value = saved
+        assertEquals(saved.getManualLaunchProfile(), fixture.choose().stateFlow.value.getManualLaunchProfile())
+        assertTrue(fixture.queried.isEmpty())
+    }
+
+    @Test
     fun `a provisioned ACP route with a sign-in-only empty menu yields to a ready terminal route`() = runBlocking {
         val fixture = Fixture()
         fixture.routes = listOf(Route("codex"), Route("claude"), Route("claude", "terminal"))
@@ -150,6 +189,7 @@ internal class AirCommitProfileProviderTest {
         var needsSetup = false
         var servicesAvailable = true
         var acpSignedOut = false
+        var lookupFailure: Exception? = null
         var routes = listOf(Route("claude"), Route("codex"))
         private val project = Proxy.newProxyInstance(
             Project::class.java.classLoader,
@@ -183,6 +223,7 @@ internal class AirCommitProfileProviderTest {
         ): Any {
             check(owner === project && directory.toString() == "." && source == "own")
             queried.add(route.agent)
+            lookupFailure?.let { throw it }
             val model = when {
                 route.surface == "native" && acpSignedOut -> null
                 route.agent == "codex" -> "gpt-6-luna"

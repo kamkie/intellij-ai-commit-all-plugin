@@ -17,6 +17,7 @@ package pl.devopssolutions.aicommitall.ai
 
 import com.google.gson.JsonObject
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
@@ -65,10 +66,14 @@ internal class AirCommitProfileProvider(
         }
         val lastAgent = settingsProvider().currentAirState().fieldValue("lastSuccessfulDefaultAgentId") as? String
         val preferred = manual?.let(::parseAirCommitProfile)?.get("agentId")?.asString ?: lastAgent
-        val directory = project.basePath?.let(Path::of) ?: unavailable("No Air commit project directory")
-        val menu = menuFor(catalog, project, directory)
+        val menu = project.basePath?.let { menuFor(catalog, project, Path.of(it)) }
         val choice = selectAirCommitProfile(routes.keys, explicitRoute, preferred) { route ->
-            menu.models(route, routes.getValue(route), explicit?.get("agentOptionId")?.asString)
+            val native = routes.getValue(route)
+            if (explicit == null) {
+                menu?.models(route, native, null)
+            } else {
+                explicitModels { menu?.models(route, native, explicit.get("agentOptionId")?.asString) }
+            }
         } ?: unavailable("No ready Air commit profile matched. Automatic Codex requires GPT-6 Luna at low effort.")
         val localState = state.javaClass.getConstructor(Boolean::class.javaPrimitiveType, String::class.java)
             .newInstance(false, choice.profile(explicit).toString())
@@ -77,6 +82,18 @@ internal class AirCommitProfileProvider(
         return settings.javaClass.getConstructor().newInstance().also { detached ->
             detached.javaClass.getMethod("pickManual", profile.javaClass).invoke(detached, profile)
         }
+    }
+
+    // Air owns errors from an explicit launch. Only the optional model lookup recovers from provider exceptions.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun explicitModels(lookup: suspend () -> List<AirCommitModel>?): List<AirCommitModel>? = try {
+        lookup()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Logger.getInstance(AirCommitProfileProvider::class.java)
+            .info("Air could not inspect the selected harness. Preserving its explicit commit profile.", failure)
+        null
     }
 
     private fun AirCommitRoute.matches(profile: JsonObject): Boolean = agent == profile.get("agentId")?.asString &&

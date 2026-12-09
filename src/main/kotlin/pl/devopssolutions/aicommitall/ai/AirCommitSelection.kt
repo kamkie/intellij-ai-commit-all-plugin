@@ -57,7 +57,7 @@ internal suspend fun selectAirCommitProfile(
         )
     }
     return ordered.firstNotNullOfOrNull { route ->
-        val models = menu(route) ?: return@firstNotNullOfOrNull null
+        val models = menu(route) ?: return@firstNotNullOfOrNull explicit?.let { AirCommitSelection(it, null, false) }
         val model = models.firstOrNull {
             when (route.agent) {
                 "codex" -> it.id == "gpt-6-luna"
