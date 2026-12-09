@@ -22,6 +22,7 @@ This directory holds task-specific implementation plans for work that is too lar
 
 ## Active Plans
 
+- [Dependency updates and v0.2.0 preparation](PLAN-dependencies-and-0-2-release.md) is in progress under the approved v0.2.0 plan.
 - [Inexpensive commit models](PLAN-low-cost-commit-models.md) is implemented under ADR 0091 and awaits maintainer review.
 - [Air and optional commit-message providers](PLAN-commit-message-providers.md) is implemented under ADR 0090 and awaits maintainer review.
 - `PLAN-release-matrix-startup-stability` - Release Matrix Startup Stability ([PLAN-release-matrix-startup-stability.md](PLAN-release-matrix-startup-stability.md)), implemented and awaiting maintainer review.
