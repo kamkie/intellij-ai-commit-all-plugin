@@ -146,6 +146,17 @@ internal class CommitMessageUserEditSignalTest {
         signal.close()
     }
 
+    @Test
+    fun `a provider cannot authorize an unchanged draft without an observable editor`() {
+        for (field in listOf(null, DocumentOnlyEditorField(TestDocument("unchanged")))) {
+            val signal = CommitMessageUserEditSignalFactory.create(TestCommitMessageUi(field), javaClass)
+            assertSame(ActiveCommitMessageUserEditSignal.Unobservable, signal)
+            assertFalse(signal.isUserEdited())
+            assertFalse(signal.hasConfirmedSuccessWrite())
+            signal.close()
+        }
+    }
+
     private class TestCommitMessageUi(private val editorField: Any?) : CommitMessageUi {
         override fun getText(): String = ""
 

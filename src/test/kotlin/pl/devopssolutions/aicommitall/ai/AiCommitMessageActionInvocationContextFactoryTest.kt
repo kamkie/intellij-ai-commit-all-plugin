@@ -15,6 +15,8 @@
  */
 package pl.devopssolutions.aicommitall.ai
 
+import com.intellij.air.vcs.commit.AgentCommitMessageCandidateState
+import com.intellij.air.vcs.commit.AgentCommitMessageGenerationService
 import com.intellij.ide.DataManager
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.ActionGroup
@@ -41,6 +43,7 @@ import com.intellij.openapi.application.Application
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.impl.DocumentImpl
 import com.intellij.openapi.extensions.PluginId
+import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.ActionCallback
 import com.intellij.openapi.util.Disposer
@@ -75,7 +78,8 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
             requireNotNull(CommitMessageProvider.Copilot.actionId) to copilot,
         )
         val settings = AiCommitAllSettings()
-        withDataManagerApplication(actions, settings) {
+        val candidates = AgentCommitMessageCandidateState()
+        withDataManagerApplication(actions, settings, candidates) {
             val empty = emptyList<Any>()
             val inclusion = mapOf("getIncludedChanges" to empty, "getIncludedUnversionedFiles" to empty)
             val ui = testProxy<CommitWorkflowUi>(inclusion)
@@ -117,10 +121,19 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
             assertFalse(discovery.availableForSelection(ui, event, true, noDirectUpdate))
             current.isVisible = true
             assertFalse(discovery.availableForSelection(ui, event, false, noDirectUpdate))
-            // A disabled Air action with no compatible native candidate service cannot authorize staging.
             assertFalse(discovery.availableForSelection(ui, event, true, noDirectUpdate))
             current.isEnabled = true
             assertFalse(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+
+            candidates.availability.value = AgentCommitMessageCandidateState.Availability.AVAILABLE
+            assertTrue(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+            current.isEnabled = false
+            assertTrue(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+            assertFalse(discovery.availableForSelection(ui, event, false, noDirectUpdate))
+
+            candidates.availability.value = AgentCommitMessageCandidateState.Availability.UNKNOWN
+            assertFalse(discovery.availableForSelection(ui, event, true, noDirectUpdate))
+            assertFalse(discovery.availableForSelection(ui, null, true, noDirectUpdate))
         }
     }
 
@@ -158,6 +171,92 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         assertEquals(AiGenerationRunningState.Unavailable, observed.state())
         assertTrue(requireNotNull(action.cancelTokens[other]).isActive)
         action.cancelTokens.remove(other)?.cancel()
+    }
+
+    @Test
+    fun `Air binds the job for the invoking commit UI when another UI is already generating`() {
+        val service = AgentCommitMessageGenerationService()
+        val project = testProxy<Project>(mapOf("getService" to service))
+        val owner = testProxy<CommitWorkflowUi>()
+        val other = testProxy<CommitWorkflowUi>()
+        val reference = AiCommitMessageActionReference(
+            TestAction("Air"),
+            requireNotNull(CommitMessageProvider.Air.actionId),
+        )
+        val event = providerEvent(project)
+        val active = service.generationState.activeJobs
+        val foreignJob = Job()
+        val job = Job()
+        try {
+            active.value = mapOf(other to AgentCommitMessageGenerationService.Run(foreignJob))
+            assertNull(ProviderGenerationRun.prepare(reference, event, other))
+            val prepared = requireNotNull(ProviderGenerationRun.prepare(reference, event, owner))
+            assertFalse(prepared.ownsRequest())
+
+            active.value += owner to AgentCommitMessageGenerationService.Run(job)
+            val signal = prepared.afterDispatch()
+            assertTrue(prepared.ownsRequest())
+            assertEquals(AiGenerationRunningState.Running, signal.state())
+            job.complete()
+            active.value -= owner
+            assertFalse(prepared.ownsRequest())
+            assertEquals(AiGenerationRunningState.NotRunning, signal.state())
+            assertTrue(foreignJob.isActive)
+        } finally {
+            job.cancel()
+            foreignJob.cancel()
+        }
+    }
+
+    @Test
+    fun `Assistant never treats a stopped progress indicator as confirmation of a successful generation`() {
+        val action = TestAssistantAction()
+        val reference = AiCommitMessageActionReference(action, requireNotNull(CommitMessageProvider.Assistant.actionId))
+        val event = providerEvent(testProxy<Project>())
+        val owner = testProxy<CommitWorkflowUi>()
+        val prepared = requireNotNull(ProviderGenerationRun.prepare(reference, event, owner))
+        val signal = prepared.afterDispatch()
+        assertTrue(prepared.ownsRequest())
+        assertEquals(AiGenerationRunningState.Unavailable, signal.state())
+
+        action.progressIndicator = testProxy<ProgressIndicator>(mapOf("isRunning" to true))
+        assertEquals(AiGenerationRunningState.Running, signal.state())
+        assertNull(ProviderGenerationRun.prepare(reference, event, owner))
+        action.progressIndicator = null
+        assertEquals(AiGenerationRunningState.Unavailable, signal.state())
+    }
+
+    @Test
+    fun `a missing optional provider service or incompatible Copilot token map fails closed`() {
+        val event = providerEvent(testProxy<Project>())
+        val owner = testProxy<CommitWorkflowUi>()
+        val incompatibleCopilot = object : AnAction() {
+            @Suppress("unused")
+            val cancelTokens = emptyList<Job>()
+            override fun actionPerformed(event: AnActionEvent) = Unit
+        }
+        val missing = TestAction("Unbound")
+        val references = listOf(
+            AiCommitMessageActionReference(missing, requireNotNull(CommitMessageProvider.Air.actionId)),
+            AiCommitMessageActionReference(missing, requireNotNull(CommitMessageProvider.Copilot.actionId)),
+            AiCommitMessageActionReference(incompatibleCopilot, requireNotNull(CommitMessageProvider.Copilot.actionId)),
+        )
+        for (reference in references) assertNull(ProviderGenerationRun.prepare(reference, event, owner))
+    }
+
+    private fun providerEvent(project: Project) = AnActionEvent(
+        testDataContext(CommonDataKeys.PROJECT to project),
+        Presentation(),
+        ActionPlaces.CHANGES_VIEW_TOOLBAR,
+        ActionUiKind.NONE,
+        null,
+        0,
+        TestActionManager(),
+    )
+
+    private class TestAssistantAction : AnAction() {
+        var progressIndicator: ProgressIndicator? = null
+        override fun actionPerformed(event: AnActionEvent) = Unit
     }
 
     private class TestCopilotAction : AnAction() {
@@ -390,11 +489,11 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
     private inline fun <reified T : Any> testProxy(answers: Map<String, Any?> = emptyMap()): T = Proxy.newProxyInstance(
         T::class.java.classLoader,
         arrayOf(T::class.java),
-    ) { _, method, arguments ->
+    ) { proxy, method, arguments ->
         when (method.name) {
             "toString" -> "Test ${T::class.java.simpleName}"
-            "hashCode" -> System.identityHashCode(this)
-            "equals" -> false
+            "hashCode" -> System.identityHashCode(proxy)
+            "equals" -> proxy === arguments?.firstOrNull()
             else -> answers[method.name] ?: method.defaultReturnValue()
         }
     } as T
@@ -418,6 +517,7 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
     private fun withDataManagerApplication(
         actions: Map<String, AnAction> = emptyMap(),
         settings: AiCommitAllSettings = AiCommitAllSettings(),
+        candidates: AgentCommitMessageCandidateState? = null,
         block: () -> Unit,
     ) {
         if (actions.isEmpty() && ApplicationManager.getApplication() != null) {
@@ -431,6 +531,7 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
                 dataManager = TestDataManager(),
                 actionManager = TestActionManager(actions),
                 settings = settings,
+                candidates = candidates,
             ),
             disposable,
         )
@@ -535,7 +636,7 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
-    private class TestActionManager(private val actions: Map<String, AnAction> = emptyMap()) : ActionManager() {
+    internal class TestActionManager(private val actions: Map<String, AnAction> = emptyMap()) : ActionManager() {
         override fun createActionPopupMenu(
             place: String,
             group: ActionGroup,
@@ -596,12 +697,14 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         dataManager: DataManager,
         actionManager: ActionManager,
         settings: AiCommitAllSettings,
+        candidates: AgentCommitMessageCandidateState?,
     ): Application = Proxy.newProxyInstance(
         Application::class.java.classLoader,
         arrayOf(Application::class.java),
     ) { _, method, arguments ->
         when (method.name) {
             "getService", "getServiceIfCreated" -> when (arguments?.firstOrNull()) {
+                AgentCommitMessageCandidateState::class.java -> candidates
                 AiCommitAllSettings::class.java -> settings
                 DataManager::class.java -> dataManager
                 ActionManager::class.java -> actionManager

@@ -33,8 +33,11 @@ import java.awt.Component
 import java.awt.event.InputEvent
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 internal class AiCommitAllCommitToolbarCustomizerTest {
     @Test
@@ -54,7 +57,7 @@ internal class AiCommitAllCommitToolbarCustomizerTest {
         )
         val signedOut = event()
         fallback.update(signedOut)
-        kotlin.test.assertTrue(signedOut.presentation.isEnabledAndVisible)
+        assertTrue(signedOut.presentation.isEnabledAndVisible)
         usable = true
         val signedIn = event()
         fallback.update(signedIn)
@@ -103,6 +106,49 @@ internal class AiCommitAllCommitToolbarCustomizerTest {
         assertFalse(groupedCommitAndPushAction in children)
         assertContains(children, pluginAction)
         assertSame(registeredCommitAndPushAction, actionManager.getAction(IDE_COMMIT_AND_PUSH_ACTION_ID))
+    }
+
+    @Test
+    fun `repeated project startup wraps the native action once and unload restores its original position`() {
+        val before = TestAction()
+        val native = TestAction()
+        val after = TestAction()
+        val manager = TestActionManager(mapOf(IDE_COMMIT_AND_PUSH_ACTION_ID to native))
+        val group = DefaultActionGroup(before, native, after)
+        val lifetime = NativeCommitToolbarLifetime()
+        val fallback = requireNotNull(AiCommitAllCommitToolbarCustomizer.replaceNativeAction(manager, group))
+        lifetime.restoreOnUnload(group, fallback)
+
+        assertNull(AiCommitAllCommitToolbarCustomizer.replaceNativeAction(manager, group))
+        assertEquals(listOf(before, fallback, after), group.getChildren(manager).toList())
+        lifetime.dispose()
+        assertEquals(listOf(before, native, after), group.getChildren(manager).toList())
+    }
+
+    @Test
+    fun `native toolbar fallback respects the native presentation without a project or a visible native action`() {
+        val manager = TestActionManager(emptyMap())
+        val event = AnActionEvent(
+            DataContext.EMPTY_CONTEXT,
+            Presentation(),
+            ActionPlaces.CHANGES_VIEW_TOOLBAR,
+            ActionUiKind.NONE,
+            null,
+            0,
+            manager,
+        )
+        NativeCommitAndPushFallback(TestAction()).update(event)
+        assertTrue(event.presentation.isEnabledAndVisible)
+
+        val nativeHidden = object : AnAction() {
+            override fun update(event: AnActionEvent) {
+                event.presentation.isEnabledAndVisible = false
+            }
+
+            override fun actionPerformed(event: AnActionEvent) = Unit
+        }
+        NativeCommitAndPushFallback(nativeHidden) { error("A hidden native action has no replacement") }.update(event)
+        assertFalse(event.presentation.isVisible)
     }
 
     private class TestAction : AnAction() {
