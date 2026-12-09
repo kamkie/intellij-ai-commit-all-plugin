@@ -14,7 +14,7 @@ Filename: `.agents/plans/PLAN-dependencies-and-0-2-release.md`
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-12-09T11:22:19+01:00
 - Open questions: None for the approved review handoff.
-- Implementation progress: T1 starts from merged main `95c660d`.
+- Implementation progress: T1 is committed at `5946317`. T2 follows the validated build.
 
 ## Status History
 
@@ -55,6 +55,8 @@ Result summary:
 
 - Review risks: Build tooling, IDE-owned dependencies and the shipped plugin can resolve different copies.
 - Validation evidence: The default branch had 33 open alerts at intake (2 critical, 14 high, 16 medium, 1 low). The grouped security update reported `dependency_not_found`. Reconcile every alert against its actual owner, including duplicate paths. Advisory floors include Netty 4.2.17.Final, Jackson 2.21.7 and 3.1.7, OpenTelemetry API 1.67.0, LZ4 1.11.4, jsoup 1.23.2, Bouncy Castle 1.85 and Guava 33.7.2-jre. Verify the selected versions and the post-merge default-branch alert state. Kotlin Gradle plugin 2.4.10 in the build tool graph is distinct from the root Kotlin plugin declaration.
+
+- Implementation evidence: `5946317` resolved the patched settings, buildSrc, plain build and both IDE Starter graphs. The unit suite had 599 passes and one skip, with 12 additional buildSrc passes. Spotless, Detekt, the empty baseline, coverage, plugin structure and packaging passed. The unsigned ZIP contained one project-owned JAR.
 
 ### Task Packet: T2-prepare-release
 
@@ -103,4 +105,4 @@ One worker executes the two packets in sequence. The coordinator reviews each re
 ## Long-Run Continuity
 
 - Resume docs reread: `AGENTS.md`, this plan, `.agents/references/execution.md`, `.agents/references/orchestration.md`, `.agents/references/testing.md`, `.agents/references/reviews.md`, `.gitmessage` and the target packet's owner files.
-- Next action: Complete T1 and verify the resulting dependencies and candidate package.
+- Next action: Prepare the release evidence and candidate handoff in T2.
