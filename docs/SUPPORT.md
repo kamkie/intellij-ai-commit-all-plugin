@@ -30,10 +30,9 @@ it does not repeat the troubleshooting FAQ.
   The release workflow runs only from `main` at the requested annotated release
   tag, validates documentation, formatting, Detekt, tests, coverage, plugin
   structure, packaging, and the supported IDE verifier matrix before signing and
-  publishing. The protected GitHub publication credentials are not configured;
-  the first Stable upload used externally held encrypted signing credentials
-  and the maintainer-directed validation route. Artifact checks, the verified
-  signature, publication status, and validation gaps are recorded in the
+  publishing. GitHub Actions uses signing and upload credentials from the
+  `jetbrains-marketplace` environment, which accepts deployments from `main`.
+  The first Stable upload is documented in the
   [v0.1.0 validation report](validation/reports/2026-10-05-v0.1.0.md).
 
 See [README](../README.md) for the current supported scope decisions and
