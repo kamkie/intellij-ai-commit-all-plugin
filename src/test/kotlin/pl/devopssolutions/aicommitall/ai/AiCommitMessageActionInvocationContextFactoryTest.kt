@@ -18,6 +18,9 @@ package pl.devopssolutions.aicommitall.ai
 import com.intellij.air.vcs.commit.AgentCommitMessageCandidateState
 import com.intellij.air.vcs.commit.AgentCommitMessageGenerationService
 import com.intellij.ide.DataManager
+import com.intellij.ide.actions.ActionsCollector
+import com.intellij.lang.Language
+import com.intellij.mock.MockDumbService
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.ActionGroup
 import com.intellij.openapi.actionSystem.ActionManager
@@ -44,6 +47,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.impl.DocumentImpl
 import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.ActionCallback
 import com.intellij.openapi.util.Disposer
@@ -58,6 +62,7 @@ import kotlinx.coroutines.Job
 import org.jetbrains.concurrency.Promise
 import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
 import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
+import java.awt.event.InputEvent
 import java.awt.event.MouseEvent
 import java.lang.reflect.Proxy
 import javax.swing.JButton
@@ -176,7 +181,7 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
     @Test
     fun `Air binds the job for the invoking commit UI when another UI is already generating`() {
         val service = AgentCommitMessageGenerationService()
-        val project = testProxy<Project>(mapOf("getService" to service))
+        val project = testProxy<Project>(services = mapOf(AgentCommitMessageGenerationService::class.java to service))
         val owner = testProxy<CommitWorkflowUi>()
         val other = testProxy<CommitWorkflowUi>()
         val reference = AiCommitMessageActionReference(
@@ -244,6 +249,82 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         for (reference in references) assertNull(ProviderGenerationRun.prepare(reference, event, owner))
     }
 
+    @Test
+    fun `shortcut reads the native presentation on the dispatch thread and caches it for background updates`() {
+        val copilot = TestCopilotAction()
+        val settings = AiCommitAllSettings().apply { updateProviderPreference(CommitMessageProvider.Copilot) }
+        val actions = mapOf(requireNotNull(CommitMessageProvider.Copilot.actionId) to copilot)
+        var onDispatchThread = false
+        withDataManagerApplication(actions, settings, isDispatchThread = { onDispatchThread }) {
+            val discovery = AiCommitMessageActionDiscoveryService()
+            val ui = testWorkflowUi(TestCommitMessageTextAccessor())
+            val context = testDataContext(CommonDataKeys.PROJECT to testSmartProject())
+            fun usable() = discovery.availableForSelection(ui, null, true) {
+                check(onDispatchThread) { "A background shortcut cannot refresh the native presentation" }
+                context
+            }
+
+            assertFalse(usable())
+            onDispatchThread = true
+            assertTrue(usable())
+            onDispatchThread = false
+            assertTrue(usable())
+            copilot.templatePresentation.isVisible = false
+            onDispatchThread = true
+            assertFalse(usable())
+            onDispatchThread = false
+            assertFalse(usable())
+        }
+    }
+
+    @Test
+    fun `discovery refuses Air when its registered action outlives its candidate service`() {
+        val air = TestAction("Air")
+        val settings = AiCommitAllSettings().apply { updateProviderPreference(CommitMessageProvider.Air) }
+        withDataManagerApplication(mapOf(requireNotNull(CommitMessageProvider.Air.actionId) to air), settings) {
+            val context = testDataContext(CommonDataKeys.PROJECT to testSmartProject())
+            assertNull(AiCommitMessageActionDiscoveryService().findCommitMessageAction(context))
+        }
+    }
+
+    @Test
+    fun `native dispatch rejects an action disabled between availability update and execution`() {
+        val copilot = object : AnAction() {
+            @Suppress("unused")
+            val cancelTokens = emptyMap<Project, Job>()
+
+            override fun update(event: AnActionEvent) {
+                event.presentation.isEnabled = true
+            }
+
+            override fun actionPerformed(event: AnActionEvent) = error("The disabled action must not run")
+        }
+        // IntelliJ checks the new invocation event's presentation again before entering actionPerformed.
+        copilot.templatePresentation.isEnabled = false
+        val settings = AiCommitAllSettings().apply {
+            updateProviderPreference(CommitMessageProvider.Copilot)
+            updateClearCommitMessageBeforeGeneration(false)
+        }
+        withDataManagerApplication(mapOf(requireNotNull(CommitMessageProvider.Copilot.actionId) to copilot), settings) {
+            val project = testSmartProject()
+            val ui = testWorkflowUi(TestCommitMessageTextAccessor())
+            val result = AiCommitMessageActionInvocationService(project).invokeCommitMessageGeneration(
+                workflowHandler = testProxy<CommitWorkflowHandler>(),
+                workflowUi = ui,
+                parentDataContext = DataContext.EMPTY_CONTEXT,
+                inputEvent = null,
+            )
+            assertEquals(AiCommitMessageActionInvocationResult.MissingAction, result)
+        }
+    }
+
+    private fun testSmartProject(): Project {
+        val services = mutableMapOf<Class<*>, Any>()
+        val project = testProxy<Project>(services = services)
+        services[DumbService::class.java] = MockDumbService(project)
+        return project
+    }
+
     private fun providerEvent(project: Project) = AnActionEvent(
         testDataContext(CommonDataKeys.PROJECT to project),
         Presentation(),
@@ -291,6 +372,13 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
             assertFalse(AirCommitSelectionAvailability.canGenerate(false, ui) { setup })
         }
         assertEquals(empty, ui.getIncludedChanges())
+
+        val selectedChanges = testProxy<CommitWorkflowUi>(inclusion + ("getIncludedChanges" to listOf(Any())))
+        assertFalse(
+            AirCommitSelectionAvailability.canGenerate(false, selectedChanges) {
+                error("A disabled action with an already included change must remain unavailable")
+            },
+        )
 
         val selected = inclusion + ("getIncludedUnversionedFiles" to listOf(testProxy<FilePath>()))
         val checkedUi = testProxy<CommitWorkflowUi>(selected)
@@ -486,11 +574,15 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         ),
     )
 
-    private inline fun <reified T : Any> testProxy(answers: Map<String, Any?> = emptyMap()): T = Proxy.newProxyInstance(
+    private inline fun <reified T : Any> testProxy(
+        answers: Map<String, Any?> = emptyMap(),
+        services: Map<Class<*>, Any> = emptyMap(),
+    ): T = Proxy.newProxyInstance(
         T::class.java.classLoader,
         arrayOf(T::class.java),
     ) { proxy, method, arguments ->
         when (method.name) {
+            "getService" -> services[arguments?.firstOrNull()]
             "toString" -> "Test ${T::class.java.simpleName}"
             "hashCode" -> System.identityHashCode(proxy)
             "equals" -> proxy === arguments?.firstOrNull()
@@ -518,6 +610,7 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         actions: Map<String, AnAction> = emptyMap(),
         settings: AiCommitAllSettings = AiCommitAllSettings(),
         candidates: AgentCommitMessageCandidateState? = null,
+        isDispatchThread: () -> Boolean = { false },
         block: () -> Unit,
     ) {
         if (actions.isEmpty() && ApplicationManager.getApplication() != null) {
@@ -532,6 +625,7 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
                 actionManager = TestActionManager(actions),
                 settings = settings,
                 candidates = candidates,
+                isDispatchThread = isDispatchThread,
             ),
             disposable,
         )
@@ -693,37 +787,44 @@ internal class AiCommitMessageActionInvocationContextFactoryTest {
         override fun getKeyboardShortcut(actionId: String): KeyboardShortcut? = null
     }
 
+    @Suppress("OVERRIDE_DEPRECATION")
+    private object TestActionsCollector : ActionsCollector() {
+        override fun record(actionId: String?, input: InputEvent?, context: Class<*>) = Unit
+        override fun record(project: Project?, action: AnAction?, event: AnActionEvent?, language: Language?) = Unit
+        override fun onActionConfiguredByActionId(action: AnAction, actionId: String) = Unit
+        override fun recordUpdate(action: AnAction, event: AnActionEvent, duration: Long) = Unit
+    }
+
     private fun testApplication(
         dataManager: DataManager,
         actionManager: ActionManager,
         settings: AiCommitAllSettings,
         candidates: AgentCommitMessageCandidateState?,
-    ): Application = Proxy.newProxyInstance(
-        Application::class.java.classLoader,
-        arrayOf(Application::class.java),
-    ) { _, method, arguments ->
-        when (method.name) {
-            "getService", "getServiceIfCreated" -> when (arguments?.firstOrNull()) {
-                AgentCommitMessageCandidateState::class.java -> candidates
-                AiCommitAllSettings::class.java -> settings
-                DataManager::class.java -> dataManager
-                ActionManager::class.java -> actionManager
-                else -> null
+        isDispatchThread: () -> Boolean,
+    ): Application {
+        val services = mapOf(
+            AgentCommitMessageCandidateState::class.java to candidates,
+            AiCommitMessageActionDiscoveryService::class.java to AiCommitMessageActionDiscoveryService(),
+            ActionsCollector::class.java to TestActionsCollector,
+            AiCommitAllSettings::class.java to settings,
+            DataManager::class.java to dataManager,
+            ActionManager::class.java to actionManager,
+        )
+        return Proxy.newProxyInstance(
+            Application::class.java.classLoader,
+            arrayOf(Application::class.java),
+        ) { proxy, method, arguments ->
+            when (method.name) {
+                "getService", "getServiceIfCreated" -> services[arguments?.firstOrNull()]
+                "isDispatchThread" -> isDispatchThread()
+                "isUnitTestMode", "isHeadlessEnvironment" -> true
+                "toString" -> "Test Application"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === arguments?.firstOrNull()
+                else -> method.defaultReturnValue()
             }
-
-            "isUnitTestMode",
-            "isHeadlessEnvironment",
-            -> true
-
-            "toString" -> "Test Application"
-
-            "hashCode" -> System.identityHashCode(dataManager)
-
-            "equals" -> false
-
-            else -> method.defaultReturnValue()
-        }
-    } as Application
+        } as Application
+    }
 
     private fun java.lang.reflect.Method.defaultReturnValue(): Any? = when (returnType) {
         java.lang.Boolean.TYPE -> false

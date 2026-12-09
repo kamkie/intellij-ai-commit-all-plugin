@@ -38,6 +38,22 @@ internal class ProviderGenerationRunTest {
     }
 
     @Test
+    fun `repeated inline writes keep ownership before dispatch and can complete before native cleanup`() {
+        var current: Job? = null
+        val prepared = requireNotNull(ProviderGenerationRun.captureIdleJob { current })
+        val job = Job()
+        current = job
+        assertTrue(prepared.ownsRequest())
+        assertTrue(prepared.ownsRequest())
+        val signal = prepared.afterDispatch()
+        job.complete()
+        assertEquals(AiGenerationRunningState.NotRunning, signal.state())
+        current = null
+        assertFalse(prepared.ownsRequest())
+        assertEquals(AiGenerationRunningState.NotRunning, signal.state())
+    }
+
+    @Test
     fun `replacing the inline writer job before dispatch returns rejects the invocation`() {
         var current: Job? = null
         val prepared = requireNotNull(ProviderGenerationRun.captureIdleJob { current })

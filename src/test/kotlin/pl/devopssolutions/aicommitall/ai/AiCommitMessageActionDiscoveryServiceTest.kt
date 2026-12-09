@@ -90,6 +90,31 @@ internal class AiCommitMessageActionDiscoveryServiceTest {
         assertNull(discovery.find(CommitMessageProvider.Copilot))
     }
 
+    @Test
+    fun `Assistant aliases require matching generation semantics and an available native action`() {
+        val actions = mapOf(
+            "Vcs.NotLLM" to "Browse commits",
+            "Vcs.History" to "Commit message history",
+            "Vcs.CommitMessage" to "View commit",
+            "Vcs.Legacy" to "Suggest commit message",
+            "Vcs.LLM.CommitMessage" to "AI",
+        ).mapValues { (_, text) ->
+            object : AnAction(text) {
+                override fun actionPerformed(event: AnActionEvent) = Unit
+            }
+        }
+        val aliases = sequenceOf("Vcs.Unregistered") + actions.keys.asSequence()
+        val discovery = AiCommitMessageActionDiscovery(actions::get) { aliases }
+        val checked = mutableListOf<String>()
+        val selected = discovery.find(CommitMessageProvider.Assistant) { reference ->
+            checked += reference.actionId
+            reference.actionId != "Vcs.Legacy"
+        }
+        assertEquals(listOf("Vcs.Legacy", "Vcs.LLM.CommitMessage"), checked)
+        assertEquals("Vcs.LLM.CommitMessage", selected?.actionId)
+        assertEquals(false, selected?.canGenerate(null, null) { error("A missing presentation cannot generate") })
+    }
+
     private fun discovery(installed: List<CommitMessageProvider>): AiCommitMessageActionDiscovery {
         val actions = installed.associate { provider ->
             provider.actionId to object : AnAction(provider.toString()) {
