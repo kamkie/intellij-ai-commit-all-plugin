@@ -70,6 +70,23 @@ internal class ReflectiveCommitWorkflowSynchronizerTest {
     }
 
     @Test
+    fun `only selected unversioned files are scheduled for staging`() {
+        val root = LightVirtualFile("repo")
+        val selected = TestFilePath("${root.path}/selected.txt")
+        val unselected = TestFilePath("${root.path}/unselected.txt")
+
+        val result = ReflectiveCommitWorkflowSynchronizer.gitStageSelectionPaths(
+            state = GitStageTracker.State(
+                mapOf(root to GitStageTracker.RootState(root, true, emptyMap())),
+            ),
+            selectedPaths = listOf(selected),
+            unversionedFiles = listOf(selected, unselected),
+        )
+
+        assertEquals(listOf(selected), result.pathsToStageByRoot[root])
+    }
+
+    @Test
     fun `authoritative paths outside tracker roots cannot be confirmed`() {
         val root = LightVirtualFile("repo")
         val outsideRoot = TestFilePath("/other-repo/B.txt")
