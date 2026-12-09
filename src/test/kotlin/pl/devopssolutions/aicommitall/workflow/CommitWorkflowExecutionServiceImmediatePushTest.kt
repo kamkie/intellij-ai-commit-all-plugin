@@ -15,19 +15,70 @@
  */
 package pl.devopssolutions.aicommitall.workflow
 
+import pl.devopssolutions.aicommitall.ai.GeneratedMessageChangedException
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushDecision
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushFallbackReason
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import javax.swing.JTextArea
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 internal class CommitWorkflowExecutionServiceImmediatePushTest {
+    @Test
+    fun `a cleared message blocks both automatic push paths before the native commit starts`() {
+        val plan = CapturingSafeImmediatePushPlan()
+        val decisions = listOf(
+            SafeImmediatePushDecision.Immediate(plan),
+            SafeImmediatePushDecision.Fallback(SafeImmediatePushFallbackReason.MissingTrackedUpstream),
+        )
+        for (decision in decisions) {
+            val scheduler = CapturingScheduler()
+            val gate = CapturingDefaultCommitExecutionGate()
+            val registrar = CapturingCommitResultRegistrar()
+            val service = CommitWorkflowExecutionService(
+                scheduler = scheduler,
+                safeImmediatePushSupport = TestSafeImmediatePushSupport(decision),
+                commitResultRegistrar = registrar,
+                defaultCommitExecutionGate = gate,
+            )
+            val handler = CapturingCommitWorkflowHandler(
+                commitAndPushExecutor = TestCommitAndPushExecutor,
+                commitAndPushEnabled = true,
+            )
+            val editor = JTextArea("generated subject")
+            val guard = editor.guardGeneratedText()
+            val started = service.executeCommitAndPush(
+                handler,
+                selection = GitChangeSelection(emptyList()),
+                guard = guard,
+                onPushStarted = { error("Push started after the message was cleared") },
+            ).asStarted()
+
+            if (decision is SafeImmediatePushDecision.Immediate) {
+                scheduler.runScheduledActions()
+                assertEquals(1, gate.readyActionCount)
+            }
+            editor.text = ""
+            scheduler.runScheduledActions()
+            gate.runReadyActions()
+
+            val failure = assertFailsWith<CompletionException> { started.completion.join() }
+            assertIs<GeneratedMessageChangedException>(failure.cause)
+            assertEquals(0, handler.executorCallCount)
+            assertEquals(0, handler.executeCallCount)
+            assertEquals(1, registrar.disposeCallCount)
+            assertEquals(0, plan.pushCallCount)
+        }
+    }
+
     @Test
     fun `starts safe immediate push through default commit and post-commit push listener`() {
         val scheduler = CapturingScheduler()
@@ -55,6 +106,7 @@ internal class CommitWorkflowExecutionServiceImmediatePushTest {
         val result = service.executeCommitAndPush(
             workflowHandler = workflowHandler,
             selection = GitChangeSelection(emptyList()),
+            guard = JTextArea("generated subject").guardGeneratedText(),
             onPushStarted = { pushStartedCount++ },
         )
 

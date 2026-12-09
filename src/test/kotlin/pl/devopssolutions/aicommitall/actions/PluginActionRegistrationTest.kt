@@ -85,13 +85,14 @@ internal class PluginActionRegistrationTest {
     }
 
     @Test
-    fun `plugin declares required AI Assistant dependency`() {
+    fun `plugin loads without any commit message provider`() {
         val dependencies = pluginDocument().getElementsByTagName("depends")
         val dependencyIds = (0 until dependencies.length).map { index ->
             dependencies.item(index).textContent.trim()
         }
 
-        assertContains(dependencyIds, "com.intellij.ml.llm")
+        val platformDependencies = setOf("com.intellij.modules.platform", "com.intellij.modules.vcs", "Git4Idea")
+        assertEquals(platformDependencies, dependencyIds.toSet())
     }
 
     @Test

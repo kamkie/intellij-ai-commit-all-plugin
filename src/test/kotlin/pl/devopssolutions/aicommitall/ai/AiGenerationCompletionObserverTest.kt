@@ -15,6 +15,7 @@
  */
 package pl.devopssolutions.aicommitall.ai
 
+import kotlinx.coroutines.Job
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -312,29 +313,6 @@ internal class AiGenerationCompletionObserverTest {
     }
 
     @Test
-    fun `times out when action never starts with unchanged prefilled message and unchanged acceptance is enabled`() {
-        val timeSource = MutableTimeSource()
-        val observer = AiGenerationCompletionObserver(
-            timeSource = timeSource,
-            sleeper = AdvancingSleeper(timeSource),
-        )
-
-        val result = observer.awaitCompletion(
-            snapshot = AiCommitMessageSnapshot(
-                originalMessage = "old message",
-                acceptUnchangedPrefilledMessage = true,
-            ),
-            messageReader = AiCommitMessageReader { "old message" },
-            runningSignal = ConstantRunningSignal(AiGenerationRunningState.NotRunning),
-            options = testOptions(timeout = Duration.ofMillis(1_000)),
-        )
-
-        val timeout = assertIs<AiGenerationCompletionResult.Timeout>(result)
-        assertEquals(Duration.ofMillis(1_000), timeout.timeout)
-        assertEquals("old message", timeout.latestMessage)
-    }
-
-    @Test
     fun `times out while action is still running`() {
         val timeSource = MutableTimeSource()
         val observer = AiGenerationCompletionObserver(
@@ -404,34 +382,6 @@ internal class AiGenerationCompletionObserverTest {
     }
 
     @Test
-    fun `completes when action stops with unchanged non-empty prefilled message and unchanged acceptance is enabled`() {
-        val timeSource = MutableTimeSource()
-        val result = AiGenerationCompletionObserver(
-            timeSource = timeSource,
-            sleeper = AdvancingSleeper(timeSource),
-        ).awaitCompletion(
-            snapshot = AiCommitMessageSnapshot(
-                originalMessage = "old message",
-                acceptUnchangedPrefilledMessage = true,
-            ),
-            messageReader = AiCommitMessageReader { "old message" },
-            runningSignal = SequenceRunningSignal(
-                AiGenerationRunningState.Running,
-                AiGenerationRunningState.NotRunning,
-            ),
-            options = testOptions(),
-        )
-
-        val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
-        assertEquals("old message", completed.originalMessage)
-        assertEquals("old message", completed.generatedMessage)
-        assertEquals(
-            AiGenerationCompletionEvidence.ActionNoLongerRunningAndUnchangedPrefilledMessage,
-            completed.evidence,
-        )
-    }
-
-    @Test
     fun `fails closed when action stops with empty message`() {
         val timeSource = MutableTimeSource()
         val result = AiGenerationCompletionObserver(
@@ -439,28 +389,6 @@ internal class AiGenerationCompletionObserverTest {
             sleeper = AdvancingSleeper(timeSource),
         ).awaitCompletion(
             snapshot = AiCommitMessageSnapshot("old message"),
-            messageReader = AiCommitMessageReader { "" },
-            runningSignal = SequenceRunningSignal(
-                AiGenerationRunningState.Running,
-                AiGenerationRunningState.NotRunning,
-            ),
-            options = testOptions(),
-        )
-
-        assertEquals(AiGenerationCompletionResult.EmptyMessage, result)
-    }
-
-    @Test
-    fun `fails closed when action stops with unchanged empty prefilled message and unchanged acceptance is enabled`() {
-        val timeSource = MutableTimeSource()
-        val result = AiGenerationCompletionObserver(
-            timeSource = timeSource,
-            sleeper = AdvancingSleeper(timeSource),
-        ).awaitCompletion(
-            snapshot = AiCommitMessageSnapshot(
-                originalMessage = "",
-                acceptUnchangedPrefilledMessage = true,
-            ),
             messageReader = AiCommitMessageReader { "" },
             runningSignal = SequenceRunningSignal(
                 AiGenerationRunningState.Running,
@@ -507,6 +435,47 @@ internal class AiGenerationCompletionObserverTest {
         )
 
         assertEquals(AiGenerationCompletionResult.NoCompletionSignal(""), result)
+    }
+
+    @Test
+    fun `late cancellation keeps a streamed draft out of automatic commit at the deadline`() {
+        val clock = MutableTimeSource()
+        var currentJob: Job? = null
+        val dispatch = requireNotNull(ProviderGenerationRun.captureIdleJob { currentJob })
+        val job = Job()
+        currentJob = job
+        val signal = dispatch.afterDispatch()
+        val options = testOptions(timeout = Duration.ofMillis(750))
+        val sleeper = object : AiCompletionSleeper {
+            override fun sleep(duration: Duration) {
+                clock.nowMillis += duration.toMillis()
+                job.cancel()
+                currentJob = null
+            }
+        }
+
+        val result = AiGenerationCompletionObserver(clock, sleeper).awaitCompletion(
+            snapshot = AiCommitMessageSnapshot("existing draft"),
+            messageReader = AiCommitMessageReader { "partial response" },
+            runningSignal = signal,
+            options = options,
+        )
+
+        assertEquals(AiGenerationCompletionResult.Timeout(options.timeout, "partial response"), result)
+    }
+
+    @Test
+    fun `a missing provider job that settles between the final poll and timeout keeps the draft`() {
+        val clock = MutableTimeSource()
+        val dispatch = requireNotNull(ProviderGenerationRun.captureIdleJob { null })
+        val result = AiGenerationCompletionObserver(clock, AdvancingSleeper(clock)).awaitCompletion(
+            snapshot = AiCommitMessageSnapshot("existing draft"),
+            messageReader = AiCommitMessageReader { "unconfirmed replacement" },
+            runningSignal = dispatch.afterDispatch(),
+            options = testOptions(timeout = Duration.ofMillis(750)),
+        )
+
+        assertEquals(AiGenerationCompletionResult.NoCompletionSignal("unconfirmed replacement"), result)
     }
 
     @Test
@@ -557,11 +526,13 @@ internal class AiGenerationCompletionObserverTest {
 
     @Test
     fun `rejects nonpositive timeout and check interval`() {
-        assertFailsWith<IllegalArgumentException> {
-            testOptions(timeout = Duration.ZERO)
-        }
-        assertFailsWith<IllegalArgumentException> {
-            testOptions(checkInterval = Duration.ZERO)
+        for (invalidDuration in listOf(Duration.ZERO, Duration.ofMillis(-1))) {
+            assertFailsWith<IllegalArgumentException> {
+                testOptions(timeout = invalidDuration)
+            }
+            assertFailsWith<IllegalArgumentException> {
+                testOptions(checkInterval = invalidDuration)
+            }
         }
         assertFailsWith<IllegalArgumentException> {
             testOptions(stoppedSignalGracePeriod = Duration.ofMillis(-1))

@@ -40,6 +40,13 @@ internal class WorkflowStopReporter(
 ) {
     fun report(reason: AiCommitAllWorkflowStopReason) {
         when (reason) {
+            AiCommitAllWorkflowStopReason.AssistantRequiresManualCommit ->
+                notifier.warning(
+                    title = AiCommitAllSettings.DISPLAY_NAME,
+                    content = "AI Assistant cannot confirm completion. " +
+                        "Review the message in the Commit window and commit manually.",
+                )
+
             AiCommitAllWorkflowStopReason.EmptySelection ->
                 notifier.warning(
                     title = VcsBundle.message("commit.dialog.no.changes.detected.title"),
@@ -70,12 +77,12 @@ internal class WorkflowStopReporter(
 
     companion object {
         const val AI_TIMEOUT_NOTIFICATION_CONTENT: String =
-            "AI Assistant did not finish generating a commit message before the configured timeout."
+            "The selected provider did not finish generating a commit message before the configured timeout."
         const val STAGING_CONFIRMATION_FAILED_NOTIFICATION_CONTENT: String =
             "Staging could not be confirmed for the selected changes. " +
                 "Refresh the Commit tool window or repeat the action; the staging area state may be stale."
         const val EMPTY_AI_MESSAGE_NOTIFICATION_CONTENT: String =
-            "AI Assistant finished without producing a commit message. " +
+            "The selected provider finished without producing a commit message. " +
                 "Repeat the action; very large changes are a known trigger for AI generation giving up."
     }
 }

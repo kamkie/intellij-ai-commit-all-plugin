@@ -28,6 +28,8 @@ import com.intellij.openapi.vcs.changes.CommitExecutor
 import com.intellij.vcs.commit.AbstractCommitWorkflowHandler
 import com.intellij.vcs.commit.CommitExecutorListener
 import com.intellij.vcs.commit.CommitWorkflowHandler
+import pl.devopssolutions.aicommitall.ai.GeneratedMessageChangedException
+import pl.devopssolutions.aicommitall.ai.GeneratedMessageGuard
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushDecision
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushFallbackReason
@@ -52,7 +54,10 @@ internal class CommitWorkflowExecutionService(
 ) {
     fun canExecuteCommit(workflowHandler: CommitWorkflowHandler?): Boolean = workflowHandler is CommitExecutorListener
 
-    fun executeCommit(workflowHandler: CommitWorkflowHandler?): CommitWorkflowExecutionResult {
+    fun executeCommit(
+        workflowHandler: CommitWorkflowHandler?,
+        guard: GeneratedMessageGuard? = null,
+    ): CommitWorkflowExecutionResult {
         val execution = workflowHandler.defaultCommitExecution()
         logger.info(
             "AI Commit All diagnostic: commit execution requested, " +
@@ -61,12 +66,13 @@ internal class CommitWorkflowExecutionService(
         return when (execution) {
             DefaultCommitExecutionState.MissingWorkflow -> CommitWorkflowExecutionResult.MissingWorkflow
             DefaultCommitExecutionState.UnsupportedExecutor -> CommitWorkflowExecutionResult.UnsupportedExecutor
-            is DefaultCommitExecutionState.Ready -> executeDefaultCommit(execution)
+            is DefaultCommitExecutionState.Ready -> executeDefaultCommit(execution, guard)
         }
     }
 
     private fun executeDefaultCommit(
         execution: DefaultCommitExecutionState.Ready,
+        guard: GeneratedMessageGuard?,
     ): CommitWorkflowExecutionResult {
         val completion = CompletableFuture<Unit>()
         logger.info(
@@ -94,6 +100,7 @@ internal class CommitWorkflowExecutionService(
                             "resultListenerRegistered=${registration != null}",
                     )
                     completeExceptionallyOnFailure(completion, registration) {
+                        guard?.checkCurrent()
                         execution.executorListener.executorCalled(null)
                         if (registration == null) {
                             completion.complete(Unit)
@@ -114,6 +121,7 @@ internal class CommitWorkflowExecutionService(
         workflowHandler: CommitWorkflowHandler?,
         selection: GitChangeSelection? = null,
         safeImmediatePushSupport: SafeImmediatePushSupport = this.safeImmediatePushSupport,
+        guard: GeneratedMessageGuard? = null,
         onPushStarted: () -> Unit = {},
     ): CommitWorkflowExecutionResult {
         val execution = workflowHandler.commitAndPushExecution()
@@ -132,6 +140,7 @@ internal class CommitWorkflowExecutionService(
                 execution = execution,
                 selection = selection,
                 safeImmediatePushSupport = safeImmediatePushSupport,
+                guard = guard,
                 onPushStarted = onPushStarted,
             )
         }
@@ -141,6 +150,7 @@ internal class CommitWorkflowExecutionService(
         execution: CommitAndPushExecutionState.Ready,
         selection: GitChangeSelection?,
         safeImmediatePushSupport: SafeImmediatePushSupport,
+        guard: GeneratedMessageGuard? = null,
         onPushStarted: () -> Unit,
     ): CommitWorkflowExecutionResult {
         val completion = CompletableFuture<Unit>()
@@ -162,6 +172,7 @@ internal class CommitWorkflowExecutionService(
                     workflowHandler = execution.workflowHandler,
                     selection = selection,
                     safeImmediatePushSupport = safeImmediatePushSupport,
+                    guard = guard,
                     onPushStarted = onPushStarted,
                     completion = completion,
                 )
@@ -180,6 +191,7 @@ internal class CommitWorkflowExecutionService(
                             "resultListenerRegistered=${registration != null}",
                     )
                     completeExceptionallyOnFailure(completion, registration) {
+                        guard?.checkCurrent()
                         execution.workflowHandler.execute(execution.executor)
                         if (registration == null) {
                             completion.complete(Unit)
@@ -198,6 +210,7 @@ internal class CommitWorkflowExecutionService(
         workflowHandler: CommitWorkflowHandler,
         selection: GitChangeSelection?,
         safeImmediatePushSupport: SafeImmediatePushSupport,
+        guard: GeneratedMessageGuard? = null,
         onPushStarted: () -> Unit,
         completion: CompletableFuture<Unit>,
     ): ImmediatePushAttempt {
@@ -216,6 +229,7 @@ internal class CommitWorkflowExecutionService(
                     workflowHandler = workflowHandler,
                     executorListener = executorListener,
                     pushPlan = decision.plan,
+                    guard = guard,
                     onPushStarted = onPushStarted,
                     completion = completion,
                 )
@@ -227,6 +241,7 @@ internal class CommitWorkflowExecutionService(
         workflowHandler: CommitWorkflowHandler,
         executorListener: CommitExecutorListener,
         pushPlan: SafeImmediatePushPlan,
+        guard: GeneratedMessageGuard? = null,
         onPushStarted: () -> Unit,
         completion: CompletableFuture<Unit>,
     ): ImmediatePushAttempt {
@@ -242,6 +257,7 @@ internal class CommitWorkflowExecutionService(
                 logger.info("AI Commit All diagnostic: immediate push commit readiness gate opened")
                 completeExceptionallyOnFailure(completion, registration) {
                     logger.info("AI Commit All diagnostic: invoking default commit executor before immediate push")
+                    guard?.checkCurrent()
                     executorListener.executorCalled(null)
                 }
             }
@@ -578,7 +594,7 @@ private inline fun completeExceptionallyOnFailure(
         registration?.dispose()
         completion.completeExceptionally(failure)
     }
-    result.getOrThrow()
+    if (result.exceptionOrNull() !is GeneratedMessageChangedException) result.getOrThrow()
 }
 
 private fun Throwable.diagnosticOutcome(): String = "exception=${javaClass.name}, " +

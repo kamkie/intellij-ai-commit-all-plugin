@@ -23,8 +23,7 @@ Create or update a dated report before running the manual checklist. Record:
 - Source ref, release tag, or commit SHA.
 - Operating system and Java runtime if relevant.
 - IDE product names, product codes, build numbers, and install locations.
-- JetBrains AI Assistant state: installed, enabled, signed in, signed out, or
-  intentionally disabled.
+- Selected provider, installed versions, and native action availability. Exercise Air in IDEA 2026.3.1 with AI Assistant and Copilot disabled, and Copilot in free IDEA with both JetBrains providers disabled. Include provider cancellation with a prefilled draft.
 - Git fixture path, repository layout, branch and upstream state, and whether
   Git staging area is enabled.
 - Temporary local bare remote path for push validation.
@@ -69,6 +68,15 @@ PyCharm, and WebStorm. Keep those verifier invocations split during local
 prerelease preparation so a verifier worker failure in one IDE does not force a
 full build/test/package rerun. The script preserves per-IDE verifier evidence
 under `build/reports/pluginVerifier-local-prerelease/`.
+
+The opt-in Air scenario runs the packaged plugin in IDEA 2026.3.1 with AI Assistant and Copilot disabled. Run it on a separate display under an account that has authenticated the agent used by Air. Point `AICOMMITALL_AIR_AGENT_SETTINGS` to the dedicated test profile's `options/agent.xml` to seed the new sandbox. To verify the shipped defaults, configure the test agent and leave the Commit Message Agent on Automatic with no saved model or effort. Check the agent's request trace for the effective model and effort, and verify that the saved commit profile stays unchanged. The test presses the plugin's Push control and checks the generated message, local HEAD, and the disposable bare remote.
+
+```sh
+AICOMMITALL_AIR_AGENT_SETTINGS=/path/to/test-profile/options/agent.xml \
+AICOMMITALL_TEST_REAL_AIR=true xvfb-run -a ./gradlew releaseMatrixUiTest \
+  --tests '*bundledAirGeneratesAndPushesWithoutAssistantOrCopilot' \
+  -PideProducts=IU -PideVersion=2026.3.1
+```
 
 The local prerelease script writes completed gate timings to
 `build/reports/local-prerelease-validation/status.json`. If the attached command

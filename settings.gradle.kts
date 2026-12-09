@@ -7,11 +7,21 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        mavenCentral()
-
+        // JetBrains publishes the verifier here; CI can resolve it even when Maven Central rate-limits its metadata.
+        exclusiveContent {
+            forRepository {
+                maven("https://packages.jetbrains.team/maven/p/intellij-plugin-verifier/intellij-plugin-verifier")
+            }
+            filter {
+                includeModule("org.jetbrains.intellij.plugins", "verifier-cli")
+            }
+        }
+        // Resolve Central artifacts from Google's mirror and give IDE installers their native repositories.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "GoogleMavenCentralMirror" }
         intellijPlatform {
             defaultRepositories()
         }
+        mavenCentral()
     }
 }
 

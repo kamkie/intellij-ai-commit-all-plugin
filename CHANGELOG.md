@@ -10,6 +10,11 @@ This changelog records plugin source and runtime behavior changes, public plugin
 
 ## [Unreleased]
 
+### Changed
+
+- Prefer bundled JetBrains Air for commit messages in IntelliJ IDEA 2026.3. JetBrains AI Assistant and GitHub Copilot are optional, and the provider can be selected in settings.
+- Default Air commit messages to GPT-6 Luna at low effort in Codex, with Haiku or a corresponding inexpensive model in another configured harness when Codex is unavailable.
+
 ## [v0.1.0] - 2026-10-05
 
 ### Added

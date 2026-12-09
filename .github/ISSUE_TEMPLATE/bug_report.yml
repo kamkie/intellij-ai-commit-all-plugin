@@ -32,7 +32,8 @@ body:
   - type: dropdown
     id: ai-assistant-state
     attributes:
-      label: JetBrains AI Assistant state
+      label: Selected commit-message provider state
+      description: Include the provider name and version in your reproduction steps.
       options:
         - Installed, enabled, and signed in
         - Installed and enabled, but not signed in

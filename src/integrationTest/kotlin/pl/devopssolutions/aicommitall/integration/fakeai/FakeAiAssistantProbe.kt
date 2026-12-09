@@ -26,6 +26,7 @@ import com.intellij.ide.plugins.IdeaPluginDescriptor
 import com.intellij.ide.plugins.PluginEnableStateChangedListener
 import com.intellij.ide.plugins.PluginManagerCore
 import com.intellij.ide.plugins.PluginModuleId
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionUiKind
@@ -40,18 +41,20 @@ import com.intellij.openapi.application.ApplicationInfo
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ex.ApplicationManagerEx
 import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
-import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vcs.CommitMessageI
 import com.intellij.openapi.vcs.FilePath
 import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.openapi.vcs.changes.Change
+import com.intellij.openapi.wm.IdeFocusManager
 import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.openapi.wm.WindowManager
 import com.intellij.platform.PlatformProjectOpenProcessor
+import com.intellij.ui.EditorTextField
 import com.intellij.ui.JBColor
 import com.intellij.ui.LicensingFacade
 import com.intellij.ui.components.JBLabel
@@ -63,11 +66,12 @@ import java.awt.Dialog
 import java.awt.Dialog.ModalityType
 import java.awt.Frame
 import java.awt.Graphics2D
+import java.awt.KeyboardFocusManager
 import java.awt.Point
 import java.awt.Toolkit
 import java.awt.Window
 import java.awt.event.AWTEventListener
-import java.awt.event.KeyEvent
+import java.awt.event.InputMethodEvent
 import java.awt.event.MouseEvent
 import java.awt.event.WindowEvent
 import java.awt.image.BufferedImage
@@ -76,6 +80,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
+import java.text.AttributedString
 import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -83,6 +88,7 @@ import javax.imageio.ImageIO
 import javax.swing.AbstractButton
 import javax.swing.JComponent
 import javax.swing.JLabel
+import javax.swing.SwingUtilities
 import javax.swing.text.JTextComponent
 
 object FakeAiAssistantProbe {
@@ -136,7 +142,7 @@ object FakeAiAssistantProbe {
     }
 
     @JvmStatic
-    fun isCommitMessageActionRegistered(): Boolean = ActionManager.getInstance().getAction("Vcs.LLMCommitMessageAction") != null
+    fun isCommitMessageActionRegistered(): Boolean = ActionManager.getInstance().getAction("copilot.git.commit.button") != null
 
     @JvmStatic
     fun openFixtureInSameWindow(path: String, projectToClose: Project?): Project? = runOnEdt {
@@ -186,6 +192,9 @@ object FakeAiAssistantProbe {
         }
         return settled
     }
+
+    @JvmStatic
+    fun isProviderPluginLoaded(id: String): Boolean = PluginManagerCore.isLoaded(PluginId.getId(id))
 
     @JvmStatic
     fun isAiCommitAllPluginEnabled(): Boolean = PluginManagerCore.isLoaded(PluginId.getId(AI_COMMIT_ALL_PLUGIN_ID))
@@ -381,13 +390,14 @@ object FakeAiAssistantProbe {
     }
 
     @JvmStatic
-    fun generatedCommitMessageThroughDataContext(): String {
-        val action = requireNotNull(ActionManager.getInstance().getAction("Vcs.LLMCommitMessageAction")) {
-            "Vcs.LLMCommitMessageAction is not registered."
+    fun generatedCommitMessageThroughDataContext(project: Project): String {
+        val action = requireNotNull(ActionManager.getInstance().getAction("copilot.git.commit.button")) {
+            "copilot.git.commit.button is not registered."
         }
         val document = EditorFactory.getInstance().createDocument("")
         val commitMessageControl = CapturingCommitMessageControl()
         val dataContext = SimpleDataContext.builder()
+            .add(CommonDataKeys.PROJECT, project)
             .add(VcsDataKeys.COMMIT_MESSAGE_DOCUMENT, document)
             .add(VcsDataKeys.COMMIT_MESSAGE_CONTROL, commitMessageControl)
             .build()
@@ -883,46 +893,39 @@ object FakeAiAssistantProbe {
     }
 
     @JvmStatic
-    fun dispatchUserCommitMessageEdit(
-        project: Project,
-        message: String,
-    ): Boolean = runOnEdt {
-        val commitMessageUi = commitMessageUi(project) ?: return@runOnEdt false
-        val editorComponent = commitMessageUi.editorComponent() ?: return@runOnEdt false
-        val eventQueue = IdeEventQueue.getInstance()
-        val disposable = Disposer.newDisposable("AI Commit All release matrix user edit dispatch")
-        var edited = false
-        val dispatcher = object : IdeEventQueue.NonLockedEventDispatcher {
-            override fun dispatch(e: AWTEvent): Boolean {
-                if (e is KeyEvent && e.source === editorComponent && e.keyChar == USER_EDIT_SENTINEL_KEY) {
-                    edited = true
-                    commitMessageUi.text = message
-                    (commitMessageUi as? CommitMessageI)?.setCommitMessage(message)
-                    return true
-                }
-                return false
-            }
-        }
+    fun requestCommitMessageEditorFocus(project: Project) = runOnEdt {
+        val editor = requireNotNull(commitMessageEditor(project)) { "The Commit message editor is unavailable" }
+        IdeFocusManager.getInstance(project).requestFocus(editor.contentComponent, true)
+        Unit
+    }
 
-        try {
-            eventQueue.addDispatcher(dispatcher, disposable)
-            commitMessageUi.focus()
-            editorComponent.requestFocusInWindow()
-            eventQueue.dispatchEvent(
-                KeyEvent(
-                    editorComponent,
-                    KeyEvent.KEY_TYPED,
-                    System.currentTimeMillis(),
-                    0,
-                    KeyEvent.VK_UNDEFINED,
-                    USER_EDIT_SENTINEL_KEY,
-                ),
-            )
-        } finally {
-            Disposer.dispose(disposable)
-        }
+    @JvmStatic
+    fun commitMessageEditorHasFocus(project: Project): Boolean = runOnEdt {
+        commitMessageEditor(project)?.ownsFocus() == true
+    }
 
-        edited && commitMessageUi.text == message
+    @JvmStatic
+    fun postUserCommitMessageEdit(project: Project, message: String) = runOnEdt {
+        val editor = requireNotNull(commitMessageEditor(project))
+        check(editor.ownsFocus()) { "The Commit message editor lost focus before the input event" }
+        check(editor.document.text != message) { "The Commit message already contains the expected edit" }
+        editor.selectionModel.setSelection(0, editor.document.textLength)
+        // Let the editor's native input-method listener apply the single committed character.
+        IdeEventQueue.getInstance().postEvent(
+            InputMethodEvent(
+                editor.contentComponent,
+                InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                AttributedString(message).iterator,
+                message.length,
+                null,
+                null,
+            ),
+        )
+    }
+
+    private fun Editor.ownsFocus(): Boolean {
+        val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner ?: return false
+        return owner === contentComponent || SwingUtilities.isDescendingFrom(owner, contentComponent)
     }
 
     private fun writeControlScreenshot(
@@ -1034,9 +1037,10 @@ object FakeAiAssistantProbe {
             ?.commitMessageUi
     }
 
-    private fun CommitMessageUi.editorComponent(): Component? {
-        val editorField = javaClass.findNoArgumentMethod("getEditorField")?.invoke(this) ?: return null
-        return editorField.javaClass.findNoArgumentMethod("getComponent")?.invoke(editorField) as? Component
+    private fun commitMessageEditor(project: Project): Editor? {
+        val ui = commitMessageUi(project) ?: return null
+        val field = ui.javaClass.findNoArgumentMethod("getEditorField")?.invoke(ui) as? EditorTextField
+        return field?.editor
     }
 
     private fun Component.descendants(): Sequence<Component> = sequence {
@@ -1191,8 +1195,7 @@ object FakeAiAssistantProbe {
     private const val FAKE_GENERATION_POLL_MILLIS = 100L
     private const val DEFAULT_AI_COMPLETION_TIMEOUT_MILLIS = 30_000L
     private const val DEFAULT_AI_COMPLETION_CHECK_INTERVAL_MILLIS = 500L
-    private const val FAKE_AI_ACTION_ID = "Vcs.LLMCommitMessageAction"
-    private const val USER_EDIT_SENTINEL_KEY = '\u001D'
+    private const val FAKE_AI_ACTION_ID = "copilot.git.commit.button"
     private val LICENSE_RESTART_SOURCES = setOf(
         PLATFORM_LICENSE_RESTART_SOURCE,
         SYNTHETIC_LICENSE_RESTART_SOURCE,
@@ -1275,6 +1278,19 @@ private class SyntheticLicenseRestartDialog : DialogWrapper(false) {
 }
 
 class FakeAiAssistantAppLifecycleListener : AppLifecycleListener {
+    override fun appFrameCreated(commandLineArgs: List<String>) {
+        val info = ApplicationInfo.getInstance()
+        if (info.build.asString() != "IU-263.8311.190") return
+
+        // The 263 trial editor can attach a listener after the bootstrap frame has closed.
+        // Mark only its first-run promotional tab as seen in this fixture's isolated config.
+        val properties = PropertiesComponent.getInstance()
+        val key = "trial.active.editor.tab.shown.versions"
+        val version = "${info.build.productCode}-${info.shortVersion}"
+        val shown = properties.getList(key).orEmpty()
+        if (version !in shown) properties.setList(key, shown + version)
+    }
+
     override fun appStarted() {
         FakeAiAssistantProbe.installLicenseRestartObserver()
         FakeAiAssistantProbe.installUltimateEnableAttemptObserver()

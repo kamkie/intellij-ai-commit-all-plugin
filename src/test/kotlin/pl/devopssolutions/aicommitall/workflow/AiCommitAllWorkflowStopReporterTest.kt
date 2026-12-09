@@ -21,6 +21,17 @@ import kotlin.test.assertEquals
 
 internal class AiCommitAllWorkflowStopReporterTest {
     @Test
+    fun `Assistant manual commit warning tells the user where to finish`() {
+        val notifier = CapturingWorkflowStopNotifier()
+        WorkflowStopReporter(notifier).report(AiCommitAllWorkflowStopReason.AssistantRequiresManualCommit)
+        assertEquals("AI Commit All", notifier.warnings.single().title)
+        assertEquals(
+            "AI Assistant cannot confirm completion. Review the message in the Commit window and commit manually.",
+            notifier.warnings.single().content,
+        )
+    }
+
+    @Test
     fun `reports empty selection with standard VCS message`() {
         val notifier = CapturingWorkflowStopNotifier()
 
@@ -82,7 +93,7 @@ internal class AiCommitAllWorkflowStopReporterTest {
             listOf(
                 WarningNotification(
                     title = "AI Commit All",
-                    content = "AI Assistant finished without producing a commit message. " +
+                    content = "The selected provider finished without producing a commit message. " +
                         "Repeat the action; very large changes are a known trigger for AI generation giving up.",
                 ),
             ),

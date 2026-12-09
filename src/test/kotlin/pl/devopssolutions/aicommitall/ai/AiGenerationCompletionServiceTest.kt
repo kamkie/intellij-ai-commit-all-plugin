@@ -29,6 +29,7 @@ import com.intellij.ui.EditorTextComponent
 import com.intellij.vcs.commit.CommitMessageUi
 import java.lang.reflect.Proxy
 import java.time.Duration
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import javax.swing.JComponent
@@ -58,14 +59,14 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val result = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = progressIndicator(false)),
+            invocation = testInvocation(commitMessageUi, progressIndicator = progressIndicator(false)),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(),
         ).get(2, TimeUnit.SECONDS)
 
         val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
         assertEquals("generated message", completed.generatedMessage)
+        completed.guard?.close()
         assertEquals(0, document.listenerCount)
     }
 
@@ -79,15 +80,54 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val result = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = progressIndicator(true, false)),
+            invocation = testInvocation(commitMessageUi, progressIndicator = progressIndicator(true, false)),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(stoppedSignalGracePeriod = Duration.ZERO),
         ).get(2, TimeUnit.SECONDS)
 
         val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
         assertEquals("generated message", completed.generatedMessage)
+        completed.guard?.close()
         assertEquals(0, document.listenerCount)
+    }
+
+    @Test
+    fun `an edit undone after generation still blocks the pending commit and releases its listener`() {
+        val generated = "generated message"
+        val document = CountingDocument(generated)
+        val ui = TestCommitMessageUi(generated, TestEditorTextComponent(document))
+        val edits = DocumentCommitMessageUserEditSignal(document, CommitMessageUserEditDetector { true })
+        val result = AiGenerationCompletionService().awaitCompletionAsync(
+            invocation = testInvocation(ui, progressIndicator(false), edits),
+            commitMessageUi = ui,
+            options = immediateOptions(),
+        ).get(2, TimeUnit.SECONDS)
+
+        val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
+        requireNotNull(completed.guard).use { guard ->
+            guard.checkCurrent()
+            document.setText("my edit")
+            document.setText(generated)
+            assertFailsWith<GeneratedMessageChangedException> { guard.checkCurrent() }
+        }
+        assertEquals(0, document.listenerCount)
+    }
+
+    @Test
+    fun `a different commit UI draft after generation blocks dispatch without an editor event`() {
+        val ui = TestCommitMessageUi("generated message")
+        val result = AiGenerationCompletionService().awaitCompletionAsync(
+            invocation = testInvocation(ui, progressIndicator(false)),
+            commitMessageUi = ui,
+            options = immediateOptions(),
+        ).get(2, TimeUnit.SECONDS)
+
+        val completed = assertIs<AiGenerationCompletionResult.Completed>(result)
+        requireNotNull(completed.guard).use { guard ->
+            guard.checkCurrent()
+            ui.setText("replacement draft")
+            assertFailsWith<GeneratedMessageChangedException> { guard.checkCurrent() }
+        }
     }
 
     @Test
@@ -100,14 +140,38 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val result = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = "not a progress indicator"),
+            invocation = testInvocation(commitMessageUi, progressIndicator = "not a progress indicator"),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(stoppedSignalGracePeriod = Duration.ZERO),
         ).get(2, TimeUnit.SECONDS)
 
         assertEquals(AiGenerationCompletionResult.NoCompletionSignal("generated message"), result)
         assertEquals(0, document.listenerCount)
+    }
+
+    @Test
+    fun `slow streamed draft reads stay unconfirmed when the provider progress is disposed`() {
+        var firstPoll = true
+        val indicator = progressIndicator {
+            if (!firstPoll) throw IllegalStateException("Progress disposed", CancellationException("Project closed"))
+            firstPoll = false
+            true
+        }
+        val ui = TestCommitMessageUi("partial response")
+        var readTime = 0L
+        val reader = CommitMessageUiReader(ui, nanoTime = {
+            readTime += Duration.ofMillis(1_500).toNanos()
+            readTime
+        })
+
+        val result = AiGenerationCompletionObserver().awaitCompletion(
+            snapshot = AiCommitMessageSnapshot("existing draft"),
+            messageReader = reader,
+            runningSignal = ReflectiveActionProgressRunningSignal(TestAction(indicator)),
+            options = immediateOptions(stoppedSignalGracePeriod = Duration.ZERO),
+        )
+
+        assertEquals(AiGenerationCompletionResult.NoCompletionSignal("partial response"), result)
     }
 
     @Test
@@ -120,8 +184,7 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val result = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = progressIndicator(false)),
+            invocation = testInvocation(commitMessageUi, progressIndicator = progressIndicator(false)),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(timeout = Duration.ofMillis(1)),
         ).get(2, TimeUnit.SECONDS)
@@ -141,8 +204,7 @@ internal class AiGenerationCompletionServiceTest {
         val service = AiGenerationCompletionService()
 
         val future = service.awaitCompletionAsync(
-            snapshot = AiCommitMessageSnapshot("old message"),
-            invocation = testInvocation(progressIndicator = progressIndicator(false)),
+            invocation = testInvocation(commitMessageUi, progressIndicator = progressIndicator(false)),
             commitMessageUi = commitMessageUi,
             options = immediateOptions(),
         )
@@ -302,28 +364,34 @@ internal class AiGenerationCompletionServiceTest {
     }
 
     private fun testInvocation(
+        ui: CommitMessageUi,
         progressIndicator: Any?,
+        edits: ActiveCommitMessageUserEditSignal = CommitMessageUserEditSignalFactory.create(ui),
     ): AiCommitMessageActionInvocationResult.Invoked = AiCommitMessageActionInvocationResult.Invoked(
         action = TestAction(progressIndicator),
         actionId = "Vcs.LLMCommitMessageAction",
-        source = AiCommitMessageActionSource.KnownActionId,
+        runningSignal = ReflectiveActionProgressRunningSignal(TestAction(progressIndicator)),
+        snapshot = AiCommitMessageSnapshot("old message"),
+        edits = edits,
     )
 
     private fun progressIndicator(vararg runningStates: Boolean): ProgressIndicator {
         var callCount = 0
-        return Proxy.newProxyInstance(
-            ProgressIndicator::class.java.classLoader,
-            arrayOf(ProgressIndicator::class.java),
-        ) { _, method, _ ->
-            when (method.name) {
-                "isRunning" -> runningStates.getOrElse(callCount++) { runningStates.last() }
-                "toString" -> "Test ProgressIndicator"
-                "hashCode" -> runningStates.contentHashCode()
-                "equals" -> false
-                else -> method.defaultReturnValue()
-            }
-        } as ProgressIndicator
+        return progressIndicator { runningStates.getOrElse(callCount++) { runningStates.last() } }
     }
+
+    private fun progressIndicator(isRunning: () -> Boolean): ProgressIndicator = Proxy.newProxyInstance(
+        ProgressIndicator::class.java.classLoader,
+        arrayOf(ProgressIndicator::class.java),
+    ) { _, method, _ ->
+        when (method.name) {
+            "isRunning" -> isRunning()
+            "toString" -> "Test ProgressIndicator"
+            "hashCode" -> isRunning.hashCode()
+            "equals" -> false
+            else -> method.defaultReturnValue()
+        }
+    } as ProgressIndicator
 
     private fun immediateOptions(
         timeout: Duration = Duration.ofSeconds(1),

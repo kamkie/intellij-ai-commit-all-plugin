@@ -21,6 +21,7 @@ import java.awt.GridBagConstraints
 import java.awt.GridBagLayout
 import java.awt.Insets
 import javax.swing.JCheckBox
+import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
@@ -31,6 +32,7 @@ internal class AiCommitAllConfigurable(
     private val settings: AiCommitAllSettings = AiCommitAllSettings.getInstance(),
 ) : SearchableConfigurable {
     private var panel: JPanel? = null
+    private var providerCombo: JComboBox<CommitMessageProvider>? = null
     private var timeoutSpinner: JSpinner? = null
     private var checkIntervalSpinner: JSpinner? = null
     private var clearCommitMessageCheckBox: JCheckBox? = null
@@ -53,7 +55,13 @@ internal class AiCommitAllConfigurable(
             settings.useVcsShortcutsForAiCommitAll(),
         )
 
+        providerCombo = JComboBox(CommitMessageProvider.entries.toTypedArray()).apply {
+            selectedItem = settings.providerPreference()
+        }
+
         panel = JPanel(GridBagLayout()).apply {
+            add(JLabel("Commit message provider"), constraints(row = 4, column = 0))
+            add(requireNotNull(providerCombo), constraints(row = 4, column = 1))
             add(
                 requireNotNull(useVcsShortcutsCheckBox),
                 constraints(row = 0, column = 0, width = 2),
@@ -94,7 +102,8 @@ internal class AiCommitAllConfigurable(
             clearCommitMessageSelected != null &&
             useVcsShortcutsSelected != null &&
             (
-                timeoutMillis != completionOptions.timeout.toMillis() ||
+                providerCombo?.selectedItem != settings.providerPreference() ||
+                    timeoutMillis != completionOptions.timeout.toMillis() ||
                     checkIntervalMillis != completionOptions.checkInterval.toMillis() ||
                     clearCommitMessageSelected != settings.clearCommitMessageBeforeGeneration() ||
                     useVcsShortcutsSelected != settings.useVcsShortcutsForAiCommitAll()
@@ -113,6 +122,7 @@ internal class AiCommitAllConfigurable(
                 throw ConfigurationException("Completion check interval must be positive.")
             }
 
+            (providerCombo?.selectedItem as? CommitMessageProvider)?.let(settings::updateProviderPreference)
             settings.updateCompletionOptions(
                 timeoutMillis = timeoutMillis,
                 checkIntervalMillis = checkIntervalMillis,
@@ -133,6 +143,7 @@ internal class AiCommitAllConfigurable(
 
     override fun reset() {
         val completionOptions = settings.completionOptions()
+        providerCombo?.selectedItem = settings.providerPreference()
         timeoutSpinner?.value = completionOptions.timeout.toMillis()
         checkIntervalSpinner?.value = completionOptions.checkInterval.toMillis()
         clearCommitMessageCheckBox?.isSelected = settings.clearCommitMessageBeforeGeneration()
@@ -140,6 +151,7 @@ internal class AiCommitAllConfigurable(
     }
 
     override fun disposeUIResources() {
+        providerCombo = null
         panel = null
         timeoutSpinner = null
         checkIntervalSpinner = null

@@ -15,11 +15,13 @@
  */
 package pl.devopssolutions.aicommitall.ai
 
+import com.intellij.ide.DataManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.project.Project
@@ -27,37 +29,47 @@ import com.intellij.openapi.vcs.CommitMessageI
 import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
+import java.awt.Component
 import java.awt.event.InputEvent
 
 internal object AiCommitMessageActionInvocationContextFactory {
-    fun createInvocationContext(
+    fun createDispatchEvent(
         actionReference: AiCommitMessageActionReference,
-        project: Project,
-        workflowHandler: CommitWorkflowHandler,
-        workflowUi: CommitWorkflowUi,
-        parentDataContext: DataContext = DataContext.EMPTY_CONTEXT,
-        inputEvent: InputEvent? = null,
-    ): AiCommitMessageActionInvocationContext {
-        val dataContext = createDataContext(
-            project = project,
-            workflowHandler = workflowHandler,
-            workflowUi = workflowUi,
-            parentDataContext = parentDataContext,
-        )
-        val presentation = actionReference.action.templatePresentation.clone()
-        val event = AnActionEvent.createEvent(
+        boundContext: DataContext,
+        inputEvent: InputEvent?,
+    ): AnActionEvent? {
+        val dispatchContext = currentDispatchContext(boundContext) ?: return null
+        return AnActionEvent.createEvent(
             actionReference.action,
-            dataContext,
-            presentation,
+            dispatchContext,
+            actionReference.action.templatePresentation.clone(),
             ActionPlaces.CHANGES_VIEW_TOOLBAR,
             ActionUiKind.NONE,
-            inputEvent,
+            inputEvent?.takeIf { it.component?.isShowing != false },
         )
+    }
 
-        return AiCommitMessageActionInvocationContext(
-            dataContext = dataContext,
-            event = event,
-        )
+    private fun currentDispatchContext(boundContext: DataContext): DataContext? {
+        val originalTarget = PlatformCoreDataKeys.CONTEXT_COMPONENT.getData(boundContext)
+        if (originalTarget?.isShowing != false) return boundContext
+
+        // Synchronizing the selection can replace the toolbar before the native action runs.
+        val ui = requireNotNull(VcsDataKeys.COMMIT_WORKFLOW_UI.getData(boundContext))
+        val messageUi = ui.commitMessageUi
+        return listOfNotNull(
+            CommitMessageUiAccessors.editorComponent(messageUi),
+            messageUi as? Component,
+            ui as? Component,
+        ).firstOrNull { it.isShowing }?.let { target ->
+            val data = AiCommitMessageActionInvocationData(
+                project = requireNotNull(CommonDataKeys.PROJECT.getData(boundContext)),
+                workflowHandler = requireNotNull(VcsDataKeys.COMMIT_WORKFLOW_HANDLER.getData(boundContext)),
+                workflowUi = ui,
+                commitMessageControl = VcsDataKeys.COMMIT_MESSAGE_CONTROL.getData(boundContext),
+                commitMessageDocument = VcsDataKeys.COMMIT_MESSAGE_DOCUMENT.getData(boundContext),
+            )
+            buildDataContext(data, DataManager.getInstance().getDataContext(target))
+        }
     }
 
     internal fun createDataContext(
@@ -72,6 +84,13 @@ internal object AiCommitMessageActionInvocationContextFactory {
             workflowUi = workflowUi,
             parentDataContext = parentDataContext,
         )
+        return buildDataContext(data, parentDataContext)
+    }
+
+    private fun buildDataContext(
+        data: AiCommitMessageActionInvocationData,
+        parentDataContext: DataContext,
+    ): DataContext {
         val builder = SimpleDataContext.builder()
             .setParent(parentDataContext)
             .add(CommonDataKeys.PROJECT, data.project)
@@ -113,11 +132,6 @@ internal object AiCommitMessageActionInvocationContextFactory {
     ): Document? = CommitMessageUiAccessors.editorDocument(workflowUi.commitMessageUi)
         ?: VcsDataKeys.COMMIT_MESSAGE_DOCUMENT.getData(parentDataContext)
 }
-
-internal data class AiCommitMessageActionInvocationContext(
-    val dataContext: DataContext,
-    val event: AnActionEvent,
-)
 
 internal data class AiCommitMessageActionInvocationData(
     val project: Project,

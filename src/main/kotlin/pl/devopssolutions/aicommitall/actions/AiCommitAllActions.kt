@@ -26,6 +26,10 @@ import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vcs.VcsDataKeys
+import com.intellij.vcs.commit.CommitWorkflowHandler
+import com.intellij.vcs.commit.CommitWorkflowUi
+import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionDiscoveryService
+import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionInvocationContextFactory
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityPhase
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityStateService
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelectionService
@@ -42,7 +46,7 @@ import javax.swing.JComponent
 internal class AiCommitAllThreeSectionAction(
     private val workflowStarter: AiCommitAllWorkflowStarter = ProjectAiCommitAllWorkflowStarter,
     private val availabilityProvider: AiCommitAllWorkflowAvailabilityProvider =
-        ProjectAiCommitAllWorkflowAvailabilityProvider,
+        ProjectAiCommitAllWorkflowAvailabilityProvider(),
     private val activityProvider: AiCommitAllWorkflowActivityProvider =
         ProjectAiCommitAllWorkflowActivityProvider,
 ) : DumbAwareAction(),
@@ -50,7 +54,7 @@ internal class AiCommitAllThreeSectionAction(
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
     override fun update(event: AnActionEvent) {
-        val state = controlState(event.project, event.dataContext)
+        val state = controlState(event)
         event.presentation.putClientProperty(CONTROL_STATE_KEY, state)
         event.presentation.isVisible = state.visible
         event.presentation.isEnabled = state.enabled
@@ -69,7 +73,7 @@ internal class AiCommitAllThreeSectionAction(
         presentation: Presentation,
         place: String,
     ): JComponent {
-        AiCommitAllCommitToolbarCustomizer.removeStandardCommitAndPushAction()
+        AiCommitAllCommitToolbarCustomizer.updateStandardCommitAndPushAction()
         lateinit var control: AiCommitAllThreeSectionControl
         control = AiCommitAllThreeSectionControl { section, inputEvent ->
             val dataContext = DataManager.getInstance().getDataContext(control)
@@ -88,6 +92,7 @@ internal class AiCommitAllThreeSectionAction(
         component: JComponent,
         presentation: Presentation,
     ) {
+        AiCommitAllCommitToolbarCustomizer.updateStandardCommitAndPushAction()
         val control = component as? AiCommitAllThreeSectionControl ?: return
         control.updateState(presentation.getClientProperty(CONTROL_STATE_KEY) ?: AiCommitAllControlState.Hidden)
     }
@@ -119,20 +124,14 @@ internal class AiCommitAllThreeSectionAction(
             dataContext = dataContext,
         ).enabled
 
-    private fun controlState(
-        project: Project?,
-        dataContext: DataContext,
-    ): AiCommitAllControlState {
+    private fun controlState(event: AnActionEvent): AiCommitAllControlState {
+        val project = event.project
         if (project == null) {
             return AiCommitAllControlState.Hidden
         }
 
         val sections = AiCommitAllControlSection.entries.associateWith { section ->
-            availabilityProvider.availability(
-                project = project,
-                mode = section.mode,
-                dataContext = dataContext,
-            )
+            availabilityProvider.availabilityInUpdate(project, section.mode, event)
         }
         val runningSection = activityProvider.runningSection(project)
         return AiCommitAllControlState(
@@ -199,6 +198,12 @@ internal data class AiCommitAllWorkflowActionAvailability(
 }
 
 internal interface AiCommitAllWorkflowAvailabilityProvider {
+    fun availabilityInUpdate(
+        project: Project,
+        mode: AiCommitAllWorkflowMode,
+        event: AnActionEvent,
+    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, event.dataContext)
+
     fun availability(
         project: Project,
         mode: AiCommitAllWorkflowMode,
@@ -240,11 +245,26 @@ internal object ProjectAiCommitAllWorkflowStarter : AiCommitAllWorkflowStarter {
         )
 }
 
-internal object ProjectAiCommitAllWorkflowAvailabilityProvider : AiCommitAllWorkflowAvailabilityProvider {
+internal class ProjectAiCommitAllWorkflowAvailabilityProvider(
+    private val requireProviderForShortcut: Boolean = false,
+) : AiCommitAllWorkflowAvailabilityProvider {
+    override fun availabilityInUpdate(
+        project: Project,
+        mode: AiCommitAllWorkflowMode,
+        event: AnActionEvent,
+    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, event.dataContext, event)
+
     override fun availability(
         project: Project,
         mode: AiCommitAllWorkflowMode,
         dataContext: DataContext,
+    ): AiCommitAllWorkflowActionAvailability = availability(project, mode, dataContext, null)
+
+    private fun availability(
+        project: Project,
+        mode: AiCommitAllWorkflowMode,
+        dataContext: DataContext,
+        event: AnActionEvent?,
     ): AiCommitAllWorkflowActionAvailability {
         val workflowHandler = VcsDataKeys.COMMIT_WORKFLOW_HANDLER.getData(dataContext)
         val workflowUi = VcsDataKeys.COMMIT_WORKFLOW_UI.getData(dataContext)
@@ -260,6 +280,17 @@ internal object ProjectAiCommitAllWorkflowAvailabilityProvider : AiCommitAllWork
                 AiCommitAllWorkflowAvailabilityPolicy.availability(
                     mode = mode,
                     hasCommittableContent = selection.hasCommittableContent,
+                    providerAvailable = {
+                        availableForSelection(
+                            project,
+                            workflowHandler,
+                            workflowUi,
+                            dataContext,
+                            selection.hasCommittableContent,
+                            event,
+                        )
+                    },
+                    requireProviderForShortcut = requireProviderForShortcut,
                     canExecuteCommit = { executionService.canExecuteCommit(workflowHandler) },
                     canExecuteCommitAndPush = { executionService.canExecuteCommitAndPush(workflowHandler) },
                     hasOutgoingCommitsToPush = {
@@ -269,18 +300,33 @@ internal object ProjectAiCommitAllWorkflowAvailabilityProvider : AiCommitAllWork
             }
         }
     }
+    private fun availableForSelection(
+        project: Project,
+        handler: CommitWorkflowHandler,
+        ui: CommitWorkflowUi,
+        parent: DataContext,
+        hasChanges: Boolean,
+        event: AnActionEvent?,
+    ): Boolean = AiCommitMessageActionDiscoveryService.getInstance().availableForSelection(ui, event, hasChanges) {
+        AiCommitMessageActionInvocationContextFactory.createDataContext(project, handler, ui, parent)
+    }
 }
 
 internal object AiCommitAllWorkflowAvailabilityPolicy {
     fun availability(
         mode: AiCommitAllWorkflowMode,
         hasCommittableContent: Boolean,
+        providerAvailable: () -> Boolean = { true },
+        requireProviderForShortcut: Boolean = false,
         canExecuteCommit: () -> Boolean,
         canExecuteCommitAndPush: () -> Boolean,
         hasOutgoingCommitsToPush: () -> Boolean,
     ): AiCommitAllWorkflowActionAvailability {
         val canExecute = if (!hasCommittableContent) {
-            mode == AiCommitAllWorkflowMode.Push && hasOutgoingCommitsToPush()
+            mode == AiCommitAllWorkflowMode.Push && hasOutgoingCommitsToPush() &&
+                (!requireProviderForShortcut || providerAvailable())
+        } else if (!providerAvailable()) {
+            false
         } else {
             when (mode) {
                 AiCommitAllWorkflowMode.Ai -> true

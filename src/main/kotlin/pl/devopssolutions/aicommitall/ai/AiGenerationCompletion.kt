@@ -41,27 +41,28 @@ internal class AiGenerationCompletionService {
     }
 
     fun awaitCompletionAsync(
-        snapshot: AiCommitMessageSnapshot,
         invocation: AiCommitMessageActionInvocationResult.Invoked,
         commitMessageUi: CommitMessageUi,
         options: AiGenerationCompletionOptions = AiCommitAllSettings.getInstance().completionOptions(),
-    ): CompletableFuture<AiGenerationCompletionResult> {
-        val userEditSignal = CommitMessageUserEditSignalFactory.create(commitMessageUi)
-
-        return CompletableFuture.supplyAsync(
-            {
-                userEditSignal.use {
-                    observer.awaitCompletion(
-                        snapshot = snapshot,
-                        messageReader = CommitMessageUiReader(commitMessageUi),
-                        runningSignal = ReflectiveActionProgressRunningSignal(invocation.action),
-                        userEditSignal = it,
-                        options = options,
-                    )
-                }
-            },
-            JobScheduler.getScheduler(),
-        )
+    ): CompletableFuture<AiGenerationCompletionResult> = CompletableFuture.supplyAsync(
+        {
+            val result = observer.awaitCompletion(
+                snapshot = invocation.snapshot,
+                messageReader = CommitMessageUiReader(commitMessageUi),
+                runningSignal = invocation.runningSignal,
+                userEditSignal = invocation.edits,
+                options = options,
+            )
+            if (result is AiGenerationCompletionResult.Completed) {
+                val guard = GeneratedMessageGuard({ commitMessageUi.text }, result.generatedMessage, invocation.edits)
+                result.copy(guard = guard)
+            } else {
+                result
+            }
+        },
+        JobScheduler.getScheduler(),
+    ).whenComplete { result, _ ->
+        if (result !is AiGenerationCompletionResult.Completed) invocation.edits.close()
     }
 
     companion object {
@@ -81,6 +82,9 @@ internal class AiGenerationCompletionObserver(
         userEditSignal: AiGenerationUserEditSignal = AiGenerationUserEditSignal.NotEdited,
         options: AiGenerationCompletionOptions = AiGenerationCompletionOptions.DEFAULT,
     ): AiGenerationCompletionResult {
+        if (userEditSignal === ActiveCommitMessageUserEditSignal.Unobservable) {
+            return AiGenerationCompletionResult.NoCompletionSignal(messageReader.readMessage())
+        }
         val startedAtMillis = timeSource.nowMillis()
         val observation = AiGenerationCompletionObservation(startedAtMillis = startedAtMillis)
         var result: AiGenerationCompletionResult? = null
@@ -159,7 +163,9 @@ internal class AiGenerationCompletionObserver(
 
             AiGenerationRunningState.NotRunning -> {
                 observation.unavailableSignalStartedAtMillis = null
-                if (shouldCompleteAfterStoppedSignal(
+                val unchanged = currentMessage == snapshot.originalMessage
+                val sameTextWrite = unchanged && userEditSignal.hasConfirmedSuccessWrite()
+                if (sameTextWrite || shouldCompleteAfterStoppedSignal(
                         observedRunning = observation.observedRunning,
                         currentMessage = currentMessage,
                         snapshot = snapshot,
@@ -167,7 +173,7 @@ internal class AiGenerationCompletionObserver(
                         options = options,
                     )
                 ) {
-                    completionResult(snapshot = snapshot, currentMessage = currentMessage)
+                    completionResult(snapshot, currentMessage, sameTextWrite)
                 } else {
                     observation.stoppedWithUnusableMessageAtMillis = stoppedWithUnusableMessageAtMillisAfter(
                         observedRunning = observation.observedRunning,
@@ -215,10 +221,6 @@ internal class AiGenerationCompletionObserver(
         return isNotBlank() && this != originalMessage
     }
 
-    private fun String.isAcceptableUnchangedMessage(snapshot: AiCommitMessageSnapshot): Boolean = isNotBlank() &&
-        this == snapshot.originalMessage &&
-        snapshot.acceptUnchangedPrefilledMessage
-
     private fun isStableStoppedSignal(
         stoppedWithUnusableMessageAtMillis: Long?,
         options: AiGenerationCompletionOptions,
@@ -252,13 +254,14 @@ internal class AiGenerationCompletionObserver(
     private fun completionResult(
         snapshot: AiCommitMessageSnapshot,
         currentMessage: String,
+        sameTextWrite: Boolean,
     ): AiGenerationCompletionResult = when {
         currentMessage.isBlank() -> AiGenerationCompletionResult.EmptyMessage
 
-        currentMessage.isAcceptableUnchangedMessage(snapshot) -> AiGenerationCompletionResult.Completed(
-            originalMessage = snapshot.originalMessage,
-            generatedMessage = currentMessage,
-            evidence = AiGenerationCompletionEvidence.ActionNoLongerRunningAndUnchangedPrefilledMessage,
+        sameTextWrite -> AiGenerationCompletionResult.Completed(
+            snapshot.originalMessage,
+            currentMessage,
+            AiGenerationCompletionEvidence.ProviderWroteIdenticalMessage,
         )
 
         currentMessage == snapshot.originalMessage -> AiGenerationCompletionResult.UnchangedMessage(currentMessage)
@@ -334,15 +337,12 @@ private object IntelliJAiGenerationCompletionDiagnostics : AiGenerationCompletio
 
 internal data class AiCommitMessageSnapshot(
     val originalMessage: String,
-    val acceptUnchangedPrefilledMessage: Boolean = false,
 ) {
     companion object {
         fun capture(
             commitMessageUi: CommitMessageUi,
-            acceptUnchangedPrefilledMessage: Boolean = false,
         ): AiCommitMessageSnapshot = AiCommitMessageSnapshot(
             originalMessage = commitMessageUi.text,
-            acceptUnchangedPrefilledMessage = acceptUnchangedPrefilledMessage,
         )
     }
 }
@@ -376,6 +376,7 @@ internal sealed interface AiGenerationCompletionResult {
         val originalMessage: String,
         val generatedMessage: String,
         val evidence: AiGenerationCompletionEvidence,
+        val guard: GeneratedMessageGuard? = null,
     ) : AiGenerationCompletionResult
 
     data class Timeout(
@@ -392,9 +393,24 @@ internal sealed interface AiGenerationCompletionResult {
     data class UserEditedMessage(val latestMessage: String) : AiGenerationCompletionResult
 }
 
+/** Lives through deferred native executor readiness. Check on the same EDT turn as executor dispatch. */
+internal class GeneratedMessageGuard(
+    private val readMessage: () -> String,
+    private val message: String,
+    private val edits: ActiveCommitMessageUserEditSignal,
+) : AutoCloseable {
+    fun checkCurrent() {
+        if (edits.isUserEdited() || readMessage() != message) throw GeneratedMessageChangedException()
+    }
+
+    override fun close(): Unit = edits.close()
+}
+
+internal class GeneratedMessageChangedException : IllegalStateException("Commit message changed after generation")
+
 internal enum class AiGenerationCompletionEvidence {
     ActionNoLongerRunningAndMessageChanged,
-    ActionNoLongerRunningAndUnchangedPrefilledMessage,
+    ProviderWroteIdenticalMessage,
 }
 
 internal fun interface AiCommitMessageReader {
@@ -456,7 +472,7 @@ private object EdtCommitMessageUiTextAccess : CommitMessageUiTextAccess {
     }
 }
 
-internal interface AiGenerationRunningSignal {
+internal fun interface AiGenerationRunningSignal {
     fun state(): AiGenerationRunningState
 }
 
@@ -468,6 +484,7 @@ internal enum class AiGenerationRunningState {
 
 internal fun interface AiGenerationUserEditSignal {
     fun isUserEdited(): Boolean
+    fun hasConfirmedSuccessWrite(): Boolean = false
 
     companion object {
         val NotEdited: AiGenerationUserEditSignal = AiGenerationUserEditSignal { false }

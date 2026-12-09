@@ -1,8 +1,11 @@
-<p>v0.1.0: first stable release.</p>
+<p>Unreleased changes, not yet included in a Marketplace release.</p>
 <ul>
-    <li>Add AI, Commit, and Push controls to the non-modal Commit tool window, using JetBrains AI Assistant to generate commit messages for Git changes.</li>
-    <li>Support changelists, multiple Git roots, and Git staging-area workflows while preserving the IDE's commit checks and confirmed file selection.</li>
-    <li>Push normally without the Push Commits dialog when the branch and upstream state are safe, including outgoing commits; use the IDE dialog when commit-and-push needs user input.</li>
-    <li>Offer configurable AI timeout, completion checks, message clearing, and optional IDE commit and push shortcut takeover.</li>
-    <li>Require JetBrains AI Assistant and IntelliJ Platform 2026.2/build 262, with IntelliJ IDEA, PyCharm, and WebStorm verifier and automated UI coverage.</li>
+    <li>Prefer bundled JetBrains Air for commit messages in IntelliJ IDEA 2026.3. JetBrains AI Assistant and GitHub Copilot are optional, and the provider can be selected in settings.</li>
+    <li>Default Air commit messages to GPT-6 Luna at low effort in Codex, with Haiku or a corresponding inexpensive model in another configured harness when Codex is unavailable.</li>
+</ul>
+<p>v0.1.0 release.</p>
+<ul>
+    <li>First stable release of the <code>AI | Commit | Push</code> Git workflow, using JetBrains AI Assistant to generate commit messages and the IDE&#39;s standard commit and push checks.</li>
+    <li>Commit and push shortcut integration with a settings opt-out, plus changelist and Git staging-area support.</li>
+    <li>Publish the stable GitHub distribution and submit its signed package to the official JetBrains Marketplace Stable channel for IntelliJ Platform 2026.2/build 262 and compatible JetBrains IDEs with Git and AI Assistant installed; Marketplace review is pending.</li>
 </ul>

@@ -44,7 +44,7 @@ internal abstract class AiCommitAllShortcutAction(
     internal val sourceActionId: String,
     private val workflowStarter: AiCommitAllWorkflowStarter = ProjectAiCommitAllWorkflowStarter,
     private val availabilityProvider: AiCommitAllWorkflowAvailabilityProvider =
-        ProjectAiCommitAllWorkflowAvailabilityProvider,
+        ProjectAiCommitAllWorkflowAvailabilityProvider(requireProviderForShortcut = true),
     private val settingsProvider: AiCommitAllShortcutSettingsProvider =
         ProjectAiCommitAllShortcutSettingsProvider,
     private val standardActionDelegate: StandardVcsShortcutActionDelegate =
@@ -56,8 +56,10 @@ internal abstract class AiCommitAllShortcutAction(
 
     override fun update(event: AnActionEvent) {
         event.presentation.isVisible = true
-        event.presentation.isEnabled = isTakeoverAvailable(event.dataContext) &&
-            !isWorkflowRunning(event.dataContext)
+        val project = event.project
+        event.presentation.isEnabled = project != null && settingsProvider.useVcsShortcutsForAiCommitAll() &&
+            availabilityProvider.availabilityInUpdate(project, section.mode, event).enabled &&
+            !isWorkflowRunning(project)
     }
 
     override fun actionPerformed(event: AnActionEvent) {
@@ -95,11 +97,6 @@ internal abstract class AiCommitAllShortcutAction(
         mode = section.mode,
         dataContext = dataContext,
     ).enabled
-
-    private fun isWorkflowRunning(dataContext: DataContext): Boolean {
-        val project = CommonDataKeys.PROJECT.getData(dataContext) ?: return false
-        return isWorkflowRunning(project)
-    }
 
     private fun isWorkflowRunning(project: Project): Boolean {
         val runningSection = activityProvider.runningSection(project)

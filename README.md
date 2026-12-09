@@ -7,7 +7,7 @@
 [![Codecov](https://codecov.io/gh/kamkie/intellij-ai-commit-all-plugin/branch/main/graph/badge.svg)](https://codecov.io/gh/kamkie/intellij-ai-commit-all-plugin)
 [![License](https://img.shields.io/github/license/kamkie/intellij-ai-commit-all-plugin)](LICENSE)
 
-**AI Commit All** (`pl.devopssolutions.aicommitall`) is an IntelliJ Platform plugin that adds an `AI | Commit | Push` control to the Commit tool window. It uses JetBrains AI Assistant to draft the commit message, then can commit or commit-and-push eligible Git changes.
+**AI Commit All** (`pl.devopssolutions.aicommitall`) is an IntelliJ Platform plugin that adds an `AI | Commit | Push` control to the Commit tool window. It generates commit messages with JetBrains Air, JetBrains AI Assistant, or GitHub Copilot and can commit or push all eligible Git changes.
 
 ## Status
 
@@ -20,17 +20,21 @@ The earlier `v0.1.0-beta.10` was submitted to the Marketplace beta channel on
 2026-10-05 and is under review. No approved public Marketplace release
 is available yet: [AI Commit All on Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all).
 
+Version 0.1.0 requires JetBrains AI Assistant. Air and Copilot support described below is available in builds from this branch.
+
 The release base passed the IntelliJ IDEA, PyCharm, and WebStorm `2026.2`
 verifier gates and automated UI matrix. Current release evidence is recorded in
 the [v0.1.0 validation report](docs/validation/reports/2026-10-05-v0.1.0.md).
 
 ## Requirements
 
-- A JetBrains IDE on the `2026.2` IntelliJ Platform line with the non-modal Commit tool window.
+- A JetBrains IDE on IntelliJ Platform build 262 or later with the non-modal Commit tool window.
 - Git as the active VCS.
-- JetBrains AI Assistant installed, enabled, and signed in.
+- An available commit-message provider for generation.
 
-If AI Assistant is missing or disabled, the IDE refuses to load the plugin through the required dependency.
+Automatic selection prefers bundled Air in IDEA 2026.3, followed by JetBrains AI Assistant and GitHub Copilot. In free IntelliJ IDEA, Copilot can generate messages with both JetBrains providers disabled.
+
+For Air commit messages, the default is GPT-6 Luna at low effort in Codex. If Codex is unavailable, the plugin uses an already configured Air harness, preferring Haiku in Claude or an advertised inexpensive model elsewhere.
 
 ## Quick Start
 
@@ -64,6 +68,7 @@ When the push state is safe, `Push` pushes silently without the IDE Push Commits
 
 Open `Settings | Tools | AI Commit All`.
 
+- Commit-message provider (Automatic, Air, JetBrains AI Assistant, or GitHub Copilot).
 - AI generation timeout.
 - Completion check interval.
 - Clear commit message before AI generation.

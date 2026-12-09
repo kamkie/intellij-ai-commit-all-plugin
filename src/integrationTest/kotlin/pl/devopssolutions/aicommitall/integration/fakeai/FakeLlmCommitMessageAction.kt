@@ -20,29 +20,29 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Document
-import com.intellij.openapi.progress.EmptyProgressIndicator
-import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.vcs.CommitMessageI
 import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.vcs.commit.CommitMessageUi
+import kotlinx.coroutines.CompletableJob
+import kotlinx.coroutines.Job
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class FakeLlmCommitMessageAction : AnAction() {
-    @Suppress("unused")
-    @Volatile
-    private var progressIndicator: ProgressIndicator? = null
+    private val cancelTokens = ConcurrentHashMap<Project, CompletableJob>()
 
     override fun actionPerformed(event: AnActionEvent) {
+        val project = requireNotNull(event.project)
+        val job = Job()
+        cancelTokens[project] = job
+        job.invokeOnCompletion { cancelTokens.remove(project, job) }
         recordInvocation(event)
-        val indicator = EmptyProgressIndicator().also { progress ->
-            progress.start()
-        }
-        progressIndicator = indicator
         val behavior = currentBehavior()
         if (behavior == FakeLlmCommitMessageBehavior.NeverFinishes) {
-            scheduleProgressCleanup(indicator)
+            scheduleProgressCleanup(job)
             return
         }
         JobScheduler.getScheduler().schedule(
@@ -50,8 +50,7 @@ class FakeLlmCommitMessageAction : AnAction() {
                 try {
                     writeCommitMessage(event, messageForBehavior(event, behavior))
                 } finally {
-                    indicator.stop()
-                    progressIndicator = null
+                    job.complete()
                 }
             },
             FAKE_GENERATION_DELAY_MILLIS,
@@ -59,13 +58,10 @@ class FakeLlmCommitMessageAction : AnAction() {
         )
     }
 
-    private fun scheduleProgressCleanup(indicator: ProgressIndicator) {
+    private fun scheduleProgressCleanup(job: CompletableJob) {
         JobScheduler.getScheduler().schedule(
             {
-                indicator.stop()
-                if (progressIndicator === indicator) {
-                    progressIndicator = null
-                }
+                job.cancel()
             },
             FAKE_TIMEOUT_CLEANUP_DELAY_MILLIS,
             TimeUnit.MILLISECONDS,

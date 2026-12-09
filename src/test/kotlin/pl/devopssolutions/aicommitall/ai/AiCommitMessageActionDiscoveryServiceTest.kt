@@ -17,193 +17,110 @@ package pl.devopssolutions.aicommitall.ai
 
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.Presentation
+import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 
 internal class AiCommitMessageActionDiscoveryServiceTest {
-    @Test
-    fun `prefers the known AI Assistant commit message action id`() {
-        val knownAction = TestAction("Known")
-        val fallbackAction = TestAction("Generate Commit Message")
-        val lookup = TestActionLookup(
-            actionsById = mapOf(
-                "Vcs.LLMCommitMessageAction" to knownAction,
-                "Vcs.GeneratedCommitMessageFallback" to fallbackAction,
-            ),
-            idsByPrefix = mapOf(
-                "Vcs.LLM" to listOf("Vcs.LLMCommitMessageAction"),
-                "Vcs." to listOf("Vcs.GeneratedCommitMessageFallback"),
-            ),
-        )
-
-        val result = AiCommitMessageActionDiscovery(lookup).findCommitMessageAction()
-
-        assertSame(knownAction, result?.action)
-        assertEquals("Vcs.LLMCommitMessageAction", result?.actionId)
-        assertEquals(AiCommitMessageActionSource.KnownActionId, result?.source)
-    }
+    private val providers = CommitMessageProvider.Automatic.candidates()
 
     @Test
-    fun `uses prefixed action ids when the exact known id is unavailable`() {
-        val action = TestAction("Generate Commit Message")
-        val lookup = TestActionLookup(
-            actionsById = mapOf(
-                "Vcs.LLMRewordCommitAction" to TestAction("Reword Commit Message"),
-                "Vcs.LLMGenerateCommitMessageAction" to action,
-            ),
-            idsByPrefix = mapOf(
-                "Vcs.LLM" to listOf(
-                    "Vcs.LLMRewordCommitAction",
-                    "Vcs.LLMGenerateCommitMessageAction",
-                ),
-            ),
-        )
-
-        val result = AiCommitMessageActionDiscovery(lookup).findCommitMessageAction()
-
-        assertSame(action, result?.action)
-        assertEquals("Vcs.LLMGenerateCommitMessageAction", result?.actionId)
-        assertEquals(AiCommitMessageActionSource.ActionIdPrefix, result?.source)
-    }
-
-    @Test
-    fun `falls back to registered VCS action presentation text`() {
-        val fallbackAction = TestAction("Generate Commit Message")
-        val lookup = TestActionLookup(
-            actionsById = mapOf(
-                "Vcs.LLMRewordCommitAction" to TestAction("Reword Commit Message"),
-                "Vcs.GeneratedCommitMessageFallback" to fallbackAction,
-            ),
-            idsByPrefix = mapOf(
-                "Vcs." to listOf(
-                    "Vcs.LLMRewordCommitAction",
-                    "Vcs.GeneratedCommitMessageFallback",
-                ),
-            ),
-        )
-
-        val result = AiCommitMessageActionDiscovery(lookup).findCommitMessageAction()
-
-        assertSame(fallbackAction, result?.action)
-        assertEquals("Vcs.GeneratedCommitMessageFallback", result?.actionId)
-        assertEquals(AiCommitMessageActionSource.PresentationText, result?.source)
-    }
-
-    @Test
-    fun `falls back to AI Assistant presentation text variants`() {
-        val fallbackAction = TestAction("AI Assistant: Write Commit Message")
-        val lookup = TestActionLookup(
-            actionsById = mapOf(
-                "Vcs.AiAssistantCommitText" to fallbackAction,
-            ),
-            idsByPrefix = mapOf(
-                "Vcs." to listOf("Vcs.AiAssistantCommitText"),
-            ),
-        )
-
-        val result = AiCommitMessageActionDiscovery(lookup).findCommitMessageAction()
-
-        assertSame(fallbackAction, result?.action)
-        assertEquals("Vcs.AiAssistantCommitText", result?.actionId)
-        assertEquals(AiCommitMessageActionSource.PresentationText, result?.source)
-    }
-
-    @Test
-    fun `uses registered VCS action description for presentation fallback`() {
-        val fallbackAction = TestAction(
-            text = "Localized Action",
-            description = "AI Assistant can create a commit message",
-        )
-        val lookup = TestActionLookup(
-            actionsById = mapOf(
-                "Vcs.LocalizedAssistantTextAction" to fallbackAction,
-            ),
-            idsByPrefix = mapOf(
-                "Vcs." to listOf("Vcs.LocalizedAssistantTextAction"),
-            ),
-        )
-
-        val result = AiCommitMessageActionDiscovery(lookup).findCommitMessageAction()
-
-        assertSame(fallbackAction, result?.action)
-        assertEquals("Vcs.LocalizedAssistantTextAction", result?.actionId)
-        assertEquals(AiCommitMessageActionSource.PresentationText, result?.source)
-    }
-
-    @Test
-    fun `uses matching action ids in presentation search before presentation text`() {
-        val idMatchedAction = TestAction("Unexpected Localized Text")
-        val textMatchedAction = TestAction("Generate Commit Message")
-        val lookup = TestActionLookup(
-            actionsById = mapOf(
-                "Vcs.LLMGenerateCommitMessageAction" to idMatchedAction,
-                "Vcs.GeneratedCommitMessageFallback" to textMatchedAction,
-            ),
-            idsByPrefix = mapOf(
-                "Vcs." to listOf(
-                    "Vcs.LLMGenerateCommitMessageAction",
-                    "Vcs.GeneratedCommitMessageFallback",
-                ),
-            ),
-        )
-
-        val result = AiCommitMessageActionDiscovery(lookup).findCommitMessageAction()
-
-        assertSame(idMatchedAction, result?.action)
-        assertEquals("Vcs.LLMGenerateCommitMessageAction", result?.actionId)
-        assertEquals(AiCommitMessageActionSource.PresentationActionId, result?.source)
-    }
-
-    @Test
-    fun `does not use the AI reword action as the commit message generator`() {
-        val rewordAction = TestAction("Reword Commit Message")
-        val lookup = TestActionLookup(
-            actionsById = mapOf("Vcs.LLMRewordCommitAction" to rewordAction),
-            idsByPrefix = mapOf(
-                "Vcs.LLM" to listOf("Vcs.LLMRewordCommitAction"),
-                "Vcs." to listOf("Vcs.LLMRewordCommitAction"),
-            ),
-        )
-
-        val result = AiCommitMessageActionDiscovery(lookup).findCommitMessageAction()
-
-        assertNull(result)
-    }
-
-    @Test
-    fun `does not use conflict resolution presentation as the commit message generator`() {
-        val conflictAction = TestAction("Generate Commit Message For Resolve Conflict")
-        val lookup = TestActionLookup(
-            actionsById = mapOf("Vcs.GenerateConflictCommitMessage" to conflictAction),
-            idsByPrefix = mapOf(
-                "Vcs." to listOf("Vcs.GenerateConflictCommitMessage"),
-            ),
-        )
-
-        val result = AiCommitMessageActionDiscovery(lookup).findCommitMessageAction()
-
-        assertNull(result)
-    }
-
-    private class TestAction(
-        text: String,
-        description: String? = null,
-    ) : AnAction(text) {
-        init {
-            templatePresentation.description = description
+    fun `automatic skips an enabled Air setup action and an explicit Air preference stays selected`() {
+        val airOnly = discovery(listOf(CommitMessageProvider.Air))
+        val discovery = discovery(listOf(CommitMessageProvider.Air, CommitMessageProvider.Copilot))
+        for (candidate in listOf("AVAILABLE", "NO_AGENT", "MANUAL_AGENT_UNAVAILABLE", "UNKNOWN", null)) {
+            val available: (AiCommitMessageActionReference) -> Boolean = { reference ->
+                reference.canGenerate(Presentation(), null) { candidate }
+            }
+            val ready = candidate == "AVAILABLE"
+            val expected = if (ready) CommitMessageProvider.Air else CommitMessageProvider.Copilot
+            assertEquals(expected.actionId, discovery.find(CommitMessageProvider.Automatic, available)?.actionId)
+            assertEquals(
+                CommitMessageProvider.Air.actionId.takeIf { ready },
+                airOnly.find(CommitMessageProvider.Automatic, available)?.actionId,
+            )
+            val explicit = discovery.find(CommitMessageProvider.Air, available)
+            assertEquals(CommitMessageProvider.Air.actionId.takeIf { ready }, explicit?.actionId)
         }
-
-        override fun actionPerformed(event: AnActionEvent) = Unit
     }
 
-    private class TestActionLookup(
-        private val actionsById: Map<String, AnAction> = emptyMap(),
-        private val idsByPrefix: Map<String, List<String>> = emptyMap(),
-    ) : AiActionLookup {
-        override fun getAction(actionId: String): AnAction? = actionsById[actionId]
+    @Test
+    fun `automatic uses each standalone provider and prefers Air when all are installed`() {
+        for (installed in providers.map(::listOf) + listOf(providers)) {
+            val discovery = discovery(installed)
+            assertEquals(installed.first().actionId, discovery.find(CommitMessageProvider.Automatic)?.actionId)
+        }
+    }
 
-        override fun getActionIdList(prefix: String): List<String> = idsByPrefix[prefix].orEmpty()
+    @Test
+    fun `automatic tries the next available action in this commit context`() {
+        val discovery = discovery(providers)
+        assertEquals(
+            CommitMessageProvider.Assistant.actionId,
+            discovery.find(CommitMessageProvider.Automatic) {
+                it.actionId != CommitMessageProvider.Air.actionId
+            }?.actionId,
+        )
+    }
+
+    @Test
+    fun `an explicit provider stays selected if disabled or removed`() {
+        val discovery = discovery(listOf(CommitMessageProvider.Copilot))
+        assertNull(discovery.find(CommitMessageProvider.Air))
+        assertNull(discovery.find(CommitMessageProvider.Copilot) { false })
+        assertNull(discovery(emptyList()).find(CommitMessageProvider.Automatic))
+    }
+
+    @Test
+    fun `only compatible Assistant aliases are eligible for an explicit Assistant preference`() {
+        val actions = listOf("Reword commit message", "Resolve conflict", "Write commit message").map { label ->
+            object : AnAction(label) {
+                override fun actionPerformed(event: AnActionEvent) = Unit
+            }
+        }
+        val aliases = mapOf(
+            "Vcs.LLMRewordCommitMessage" to actions[0],
+            "Vcs.Conflict" to actions[1],
+            "Vcs.Legacy" to actions[2],
+        )
+        val discovery = AiCommitMessageActionDiscovery(aliases::get) { aliases.keys.asSequence() }
+        assertEquals("Vcs.Legacy", discovery.find(CommitMessageProvider.Assistant)?.actionId)
+        assertNull(discovery.find(CommitMessageProvider.Copilot))
+    }
+
+    @Test
+    fun `Assistant aliases require matching generation semantics and an available native action`() {
+        val actions = mapOf(
+            "Vcs.NotLLM" to "Browse commits",
+            "Vcs.History" to "Commit message history",
+            "Vcs.CommitMessage" to "View commit",
+            "Vcs.Legacy" to "Suggest commit message",
+            "Vcs.LLM.CommitMessage" to "AI",
+        ).mapValues { (_, text) ->
+            object : AnAction(text) {
+                override fun actionPerformed(event: AnActionEvent) = Unit
+            }
+        }
+        val aliases = sequenceOf("Vcs.Unregistered") + actions.keys.asSequence()
+        val discovery = AiCommitMessageActionDiscovery(actions::get) { aliases }
+        val checked = mutableListOf<String>()
+        val selected = discovery.find(CommitMessageProvider.Assistant) { reference ->
+            checked += reference.actionId
+            reference.actionId != "Vcs.Legacy"
+        }
+        assertEquals(listOf("Vcs.Legacy", "Vcs.LLM.CommitMessage"), checked)
+        assertEquals("Vcs.LLM.CommitMessage", selected?.actionId)
+        assertEquals(false, selected?.canGenerate(null, null) { error("A missing presentation cannot generate") })
+    }
+
+    private fun discovery(installed: List<CommitMessageProvider>): AiCommitMessageActionDiscovery {
+        val actions = installed.associate { provider ->
+            provider.actionId to object : AnAction(provider.toString()) {
+                override fun actionPerformed(event: AnActionEvent) = Unit
+            }
+        }
+        return AiCommitMessageActionDiscovery(actions::get)
     }
 }

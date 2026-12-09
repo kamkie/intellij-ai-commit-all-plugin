@@ -37,6 +37,12 @@ internal class AiCommitAllSettings : PersistentStateComponent<AiCommitAllSetting
         settingsState = state.normalized()
     }
 
+    fun providerPreference(): CommitMessageProvider = settingsState.provider
+
+    fun updateProviderPreference(provider: CommitMessageProvider) {
+        settingsState = settingsState.copy(provider = provider)
+    }
+
     fun completionOptions(): AiGenerationCompletionOptions = settingsState.normalized().toCompletionOptions()
 
     fun clearCommitMessageBeforeGeneration(): Boolean = settingsState.normalized().clearCommitMessageBeforeGeneration
@@ -65,12 +71,13 @@ internal class AiCommitAllSettings : PersistentStateComponent<AiCommitAllSetting
     }
 
     data class State(
+        var provider: CommitMessageProvider = CommitMessageProvider.Automatic,
         var aiGenerationTimeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
         var completionCheckIntervalMillis: Long = DEFAULT_CHECK_INTERVAL_MILLIS,
         var clearCommitMessageBeforeGeneration: Boolean = DEFAULT_CLEAR_COMMIT_MESSAGE_BEFORE_GENERATION,
         var useVcsShortcutsForAiCommitAll: Boolean = DEFAULT_USE_VCS_SHORTCUTS_FOR_AI_COMMIT_ALL,
     ) {
-        fun normalized(): State = State(
+        fun normalized(): State = copy(
             aiGenerationTimeoutMillis = aiGenerationTimeoutMillis.takeIf { it > 0 } ?: DEFAULT_TIMEOUT_MILLIS,
             completionCheckIntervalMillis = completionCheckIntervalMillis.takeIf { it > 0 }
                 ?: DEFAULT_CHECK_INTERVAL_MILLIS,
