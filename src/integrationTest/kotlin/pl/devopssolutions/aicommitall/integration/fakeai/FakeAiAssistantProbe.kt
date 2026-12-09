@@ -26,6 +26,7 @@ import com.intellij.ide.plugins.IdeaPluginDescriptor
 import com.intellij.ide.plugins.PluginEnableStateChangedListener
 import com.intellij.ide.plugins.PluginManagerCore
 import com.intellij.ide.plugins.PluginModuleId
+import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionUiKind
@@ -1279,6 +1280,19 @@ private class SyntheticLicenseRestartDialog : DialogWrapper(false) {
 }
 
 class FakeAiAssistantAppLifecycleListener : AppLifecycleListener {
+    override fun appFrameCreated(commandLineArgs: List<String>) {
+        val info = ApplicationInfo.getInstance()
+        if (info.build.asString() != "IU-263.8311.190") return
+
+        // The 263 trial editor can attach a listener after the bootstrap frame has closed.
+        // Mark only its first-run promotional tab as seen in this fixture's isolated config.
+        val properties = PropertiesComponent.getInstance()
+        val key = "trial.active.editor.tab.shown.versions"
+        val version = "${info.build.productCode}-${info.shortVersion}"
+        val shown = properties.getList(key).orEmpty()
+        if (version !in shown) properties.setList(key, shown + version)
+    }
+
     override fun appStarted() {
         FakeAiAssistantProbe.installLicenseRestartObserver()
         FakeAiAssistantProbe.installUltimateEnableAttemptObserver()
