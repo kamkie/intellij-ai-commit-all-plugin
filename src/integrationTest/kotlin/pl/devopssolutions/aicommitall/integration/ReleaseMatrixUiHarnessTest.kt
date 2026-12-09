@@ -1101,8 +1101,19 @@ class ReleaseMatrixUiHarnessTest {
                 probe.setFakeAiBehavior("never-finishes")
             },
             afterFakeInvocation = { probe, project ->
-                assertTrue(probe.dispatchUserCommitMessageEdit(project, USER_EDITED_COMMIT_MESSAGE))
-                assertEquals(USER_EDITED_COMMIT_MESSAGE, probe.commitMessageText(project))
+                probe.requestCommitMessageEditorFocus(project)
+                waitFor(
+                    message = "the Commit message editor receives keyboard focus",
+                    timeout = 5.seconds,
+                    interval = 100.milliseconds,
+                ) { probe.commitMessageEditorHasFocus(project) }
+                probe.postUserCommitMessageEdit(project, USER_EDITED_COMMIT_MESSAGE)
+                waitFor(
+                    message = "the Commit message editor applies the user input",
+                    timeout = 5.seconds,
+                    interval = 100.milliseconds,
+                    errorMessage = { "draft=${probe.commitMessageText(project)}" },
+                ) { probe.commitMessageText(project) == USER_EDITED_COMMIT_MESSAGE }
             },
         )
     }
@@ -2075,7 +2086,9 @@ private interface RemoteFakeAiAssistantProbe : ReleaseMatrixStartupProbe {
     fun unregisterFakeAiAction()
     fun replaceFakeAiActionWithUnavailableSignal()
     fun setCommitMessageText(project: Project, message: String): Boolean
-    fun dispatchUserCommitMessageEdit(project: Project, message: String): Boolean
+    fun requestCommitMessageEditorFocus(project: Project)
+    fun commitMessageEditorHasFocus(project: Project): Boolean
+    fun postUserCommitMessageEdit(project: Project, message: String)
 }
 
 @Remote("pl.devopssolutions.aicommitall.integration.fakeai.FakeAiAssistantProbe", plugin = RELEASE_MATRIX_PROBE_PLUGIN_ID)
@@ -2193,7 +2206,7 @@ private const val AI_COMMIT_ALL_COMMIT_SHORTCUT_ACTION_ID = "pl.devopssolutions.
 private const val AI_COMMIT_ALL_PUSH_SHORTCUT_ACTION_ID = "pl.devopssolutions.aicommitall.actions.PushShortcut"
 private const val GENERATED_COMMIT_MESSAGE = "AI Commit All release matrix message"
 private const val EXISTING_COMMIT_MESSAGE = "Existing release matrix message"
-private const val USER_EDITED_COMMIT_MESSAGE = "User edited release matrix message"
+private const val USER_EDITED_COMMIT_MESSAGE = "U"
 private const val RELEASE_MATRIX_SMOKE_TAG = "releaseMatrixSmoke"
 private const val RELEASE_MATRIX_PROBE_PLUGIN_ID = "pl.devopssolutions.aicommitall.integration.probe"
 private const val INTELLIJ_2026_2_RELEASE_LINE = "2026.2"

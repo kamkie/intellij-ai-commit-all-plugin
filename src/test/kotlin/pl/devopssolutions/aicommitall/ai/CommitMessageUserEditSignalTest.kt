@@ -25,7 +25,9 @@ import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.ui.EditorTextComponent
 import com.intellij.vcs.commit.CommitMessageUi
 import java.awt.event.ActionEvent
+import java.awt.event.InputMethodEvent
 import java.awt.event.KeyEvent
+import java.text.AttributedString
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JTextArea
@@ -67,6 +69,22 @@ internal class CommitMessageUserEditSignalTest {
 
         assertTrue(signal.isUserEdited())
         signal.close()
+    }
+
+    @Test
+    fun `recognizes committed input method text from the editor content component`() {
+        val content = JTextArea()
+        val editor = JPanel().apply { add(content) }
+        val event = InputMethodEvent(
+            content,
+            InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+            AttributedString("U").iterator,
+            1,
+            null,
+            null,
+        )
+
+        assertTrue(AwtCommitMessageUserEditDetector(editor) { event }.isUserEditEventInProgress())
     }
 
     @Test
