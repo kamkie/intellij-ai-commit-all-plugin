@@ -2,7 +2,7 @@
 
 Plan-ID: PLAN-dependencies-and-0-2-release
 
-Status: In Progress
+Status: Implemented
 
 Workers: 1
 
@@ -14,7 +14,7 @@ Filename: `.agents/plans/PLAN-dependencies-and-0-2-release.md`
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-12-09T11:22:19+01:00
 - Open questions: None for the approved review handoff.
-- Implementation progress: T1 is committed at `5946317`. T2 follows the validated build.
+- Implementation progress: T1 and T2 are implemented. The candidate report records the local checks. [PR #79](https://github.com/kamkie/intellij-ai-commit-all-plugin/pull/79) owns exact-head CI, the downloadable candidate and review.
 
 ## Status History
 
@@ -22,6 +22,8 @@ Filename: `.agents/plans/PLAN-dependencies-and-0-2-release.md`
 
 - 2026-12-09T11:22:19+01:00: Draft -> Approved by Kamil Kiewisz <kamkie@outlook.com>; approved v0.2.0 preparation through a review-ready PR.
 - 2026-12-09T11:22:20+01:00: Approved -> In Progress by Codex <codex@openai.com>; assigned T1.
+
+- 2026-12-09T11:48:17+01:00: In Progress -> Implemented by Codex <codex@openai.com>; both packets and the shared Starter dependency policy passed local validation.
 
 ## Goal
 
@@ -58,6 +60,8 @@ Result summary:
 
 - Implementation evidence: `5946317` resolved the patched settings, buildSrc, plain build and both IDE Starter graphs. The unit suite had 599 passes and one skip, with 12 additional buildSrc passes. Spotless, Detekt, the empty baseline, coverage, plugin structure and packaging passed. The unsigned ZIP contained one project-owned JAR.
 
+- Follow-up: Branch dependency submission exposed a second pair of Starter classpaths. Commit `91befb0` shares the eight version rules with both UI test source sets. An independent scan of 85 resolvable configurations located the older copies. Local checks covered the two compile and two runtime classpaths, the 262 and 263 harnesses, packaging and unit tests.
+
 ### Task Packet: T2-prepare-release
 
 Task id: T2-prepare-release
@@ -87,6 +91,8 @@ Result summary:
 - Review risks: Tagged release metadata and Marketplace publication status require separate verification.
 - Validation evidence: Latest GitHub release is v0.1.0. Marketplace reports stable update 1187809 approved and listed. Current support text still says approval is pending. The prior release's manual-validation exception applied only to v0.1.0. GitHub reports secret scanning and push protection enabled and no configured environments. At intake all five active plans were Implemented; recheck closure evidence before archiving.
 
+- Implementation evidence: `6150c52` prepared the release notes, public availability and archive sweep. The [candidate report](../../docs/validation/reports/2026-12-09-v0.2.0-candidate.md) records dependency ownership, review-build versioning, reproducible checks and publication prerequisites.
+
 ## Execution Graph
 
 ```mermaid
@@ -105,4 +111,4 @@ One worker executes the two packets in sequence. The coordinator reviews each re
 ## Long-Run Continuity
 
 - Resume docs reread: `AGENTS.md`, this plan, `.agents/references/execution.md`, `.agents/references/orchestration.md`, `.agents/references/testing.md`, `.agents/references/reviews.md`, `.gitmessage` and the target packet's owner files.
-- Next action: Prepare the release evidence and candidate handoff in T2.
+- Next action: Verify the current PR head, candidate ZIP, hosted graph and review. After integration, the default-branch dependency submission owns alert closure.

@@ -22,7 +22,7 @@ This directory holds task-specific implementation plans for work that is too lar
 
 ## Active Plans
 
-- [Dependency updates and v0.2.0 preparation](PLAN-dependencies-and-0-2-release.md) is in progress under the approved v0.2.0 plan.
+- [Dependency updates and v0.2.0 preparation](PLAN-dependencies-and-0-2-release.md) is implemented. [PR #79](https://github.com/kamkie/intellij-ai-commit-all-plugin/pull/79) tracks candidate verification and review.
 
 ## Archived Plans
 
