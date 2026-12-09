@@ -11,14 +11,7 @@
 
 ## Status
 
-`v0.1.0`, the first stable release, is available on
-[GitHub](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0).
-It passed tagged validation and was submitted to the Marketplace Stable channel
-on 2026-10-05 as update `1187809`; JetBrains review is pending.
-
-The earlier `v0.1.0-beta.10` was submitted to the Marketplace beta channel on
-2026-10-05 and is under review. No approved public Marketplace release
-is available yet: [AI Commit All on Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all).
+Install `v0.1.0`, the current stable release, from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all) or download its ZIP from [GitHub Releases](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0).
 
 Version 0.1.0 requires JetBrains AI Assistant. Air and Copilot support described below is available in builds from this branch.
 

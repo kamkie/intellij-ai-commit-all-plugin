@@ -23,13 +23,14 @@ This directory holds task-specific implementation plans for work that is too lar
 ## Active Plans
 
 - [Dependency updates and v0.2.0 preparation](PLAN-dependencies-and-0-2-release.md) is in progress under the approved v0.2.0 plan.
-- [Inexpensive commit models](PLAN-low-cost-commit-models.md) is implemented under ADR 0091 and awaits maintainer review.
-- [Air and optional commit-message providers](PLAN-commit-message-providers.md) is implemented under ADR 0090 and awaits maintainer review.
-- `PLAN-release-matrix-startup-stability` - Release Matrix Startup Stability ([PLAN-release-matrix-startup-stability.md](PLAN-release-matrix-startup-stability.md)), implemented and awaiting maintainer review.
-- `PLAN-intellij-patch-upgrade-automation` - IntelliJ Patch Upgrade Automation ([PLAN-intellij-patch-upgrade-automation.md](PLAN-intellij-patch-upgrade-automation.md)), implemented and awaiting maintainer review and publication.
-- `PLAN-transitive-build-dependency-remediation` - Transitive Build Dependency Remediation ([PLAN-transitive-build-dependency-remediation.md](PLAN-transitive-build-dependency-remediation.md)), implemented and awaiting merge plus post-merge alert reconciliation.
 
 ## Archived Plans
+
+- [Air and optional commit-message providers](archive/PLAN-commit-message-providers.md) was archived on 2026-12-09 after PR #78 merged into main.
+- [Inexpensive models for commit generation](archive/PLAN-low-cost-commit-models.md) was archived on 2026-12-09 after PR #78 merged into main.
+- [IntelliJ Patch Upgrade Automation](archive/PLAN-intellij-patch-upgrade-automation.md) was archived on 2026-12-09 after its inclusion in `v0.1.0`.
+- [Release Matrix Startup Stability](archive/PLAN-release-matrix-startup-stability.md) was archived on 2026-12-09 after its inclusion in `v0.1.0`.
+- [Transitive Build Dependency Remediation](archive/PLAN-transitive-build-dependency-remediation.md) was archived on 2026-12-09 after its inclusion in `v0.1.0`.
 
 - `PLAN-intellij-2026-2-sdk-upgrade` - IntelliJ 2026.2 SDK Upgrade ([archive/PLAN-intellij-2026-2-sdk-upgrade.md](archive/PLAN-intellij-2026-2-sdk-upgrade.md)), released and archived as of 2026-07-24.
 - `PLAN-staging-enabled-commit-ui-reliability` - Staging-Enabled Commit UI Reliability ([archive/PLAN-staging-enabled-commit-ui-reliability.md](archive/PLAN-staging-enabled-commit-ui-reliability.md)), released and archived as of 2026-07-24.

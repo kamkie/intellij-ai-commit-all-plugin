@@ -48,4 +48,4 @@ Runtime discovery preserves the 2026.2 baseline and supports users who choose di
 
 ## More Information
 
-[JetBrains Air commit-message workflow](https://www.jetbrains.com/help/air/air-in-ides-review-changes.html) · [Implementation plan](../../.agents/plans/PLAN-commit-message-providers.md)
+[JetBrains Air commit-message workflow](https://www.jetbrains.com/help/air/air-in-ides-review-changes.html) · [Implementation plan](../../.agents/plans/archive/PLAN-commit-message-providers.md)

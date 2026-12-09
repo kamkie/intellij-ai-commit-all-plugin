@@ -1,6 +1,6 @@
 # Build Tasks
 
-Repository state: the executable Gradle/Kotlin IntelliJ plugin scaffold, runtime `AI Commit All` workflow implementation, automated validation coverage, manual sandbox validation records, CI, and gated Marketplace release automation are present. The stable tag `v0.1.0` is on `main` and its GitHub release is published after passing main and tagged validation. The signed Stable Marketplace package was submitted on 2026-10-05 as update `1187809` and is under review. `v0.1.0-beta.10` also remains under review in the beta channel, with no approved public Marketplace release yet. The [v0.1.0 validation report](docs/validation/reports/2026-10-05-v0.1.0.md) records the maintainer-directed automated harness route and remaining manual evidence gaps.
+The stable `v0.1.0` release is available on [GitHub](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0) and [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all). The [v0.2.0 candidate report](docs/validation/reports/2026-12-09-v0.2.0-candidate.md) records dependency validation and the remaining release gates.
 
 Completed task history is preserved in [TASKS_ARCHIVE.md](TASKS_ARCHIVE.md).
 

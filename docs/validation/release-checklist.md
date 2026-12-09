@@ -365,6 +365,8 @@ it as release-readiness evidence.
 
 ## Existing Reports
 
+- [2026-12-09 v0.2.0 Candidate](reports/2026-12-09-v0.2.0-candidate.md)
+- [2026-10-05 v0.1.0 Release](reports/2026-10-05-v0.1.0.md)
 - [2026-07-24 v0.1.0-beta.10 Release Preparation](reports/2026-07-24-v0.1.0-beta.10.md)
 - [2026-07-10 v0.1.0-beta.9 Release Preparation](reports/2026-07-10-v0.1.0-beta.9.md)
 - [2026-06-26 v0.1.0-beta.8 Release Preparation](reports/2026-06-26-v0.1.0-beta.8.md)

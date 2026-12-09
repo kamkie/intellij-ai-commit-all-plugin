@@ -4,7 +4,7 @@ All notable public plugin-facing changes are documented in this file.
 
 The format is based on Keep a Changelog. Release tags should use semantic version tags in the form `vMAJOR.MINOR.PATCH` for stable releases or `vMAJOR.MINOR.PATCH-PRERELEASE` for prereleases.
 
-The first stable release, `v0.1.0`, is published on GitHub and was submitted to the JetBrains Marketplace Stable channel on 2026-10-05. It and the earlier beta-channel `v0.1.0-beta.10` are under review; no approved Marketplace release exists yet.
+The current stable release, `v0.1.0`, is available on [GitHub](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0) and [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all).
 
 This changelog records plugin source and runtime behavior changes, public plugin documentation changes, compatibility and support changes, and CI or release pipeline changes that affect the plugin artifact or publication. Internal AI-agent documentation, repository workflow notes, plans, proposals, ADR maintenance, scenario-register tracking, and test-case inventory changes are intentionally omitted unless they also change public plugin behavior or release artifacts.
 
@@ -12,8 +12,12 @@ This changelog records plugin source and runtime behavior changes, public plugin
 
 ### Changed
 
-- Prefer bundled JetBrains Air for commit messages in IntelliJ IDEA 2026.3. JetBrains AI Assistant and GitHub Copilot are optional, and the provider can be selected in settings.
-- Default Air commit messages to GPT-6 Luna at low effort in Codex, with Haiku or a corresponding inexpensive model in another configured harness when Codex is unavailable.
+- Generate commit messages with bundled JetBrains Air in IntelliJ IDEA 2026.3. Automatic selection falls back to JetBrains AI Assistant and then GitHub Copilot. You can also choose a provider in Settings, including Copilot in free IntelliJ IDEA.
+- Air uses GPT-6 Luna at low effort in Codex by default. When Codex is unavailable, Air uses a configured harness, preferring Haiku in Claude or an advertised low-cost model. Generation preserves your global Air profile.
+
+### Security
+
+- Updated Gradle, its build plugins, and the libraries used to test IDE integration. The plugin distribution contains only the AI Commit All JAR.
 
 ## [v0.1.0] - 2026-10-05
 
@@ -24,7 +28,7 @@ This changelog records plugin source and runtime behavior changes, public plugin
 
 ### Changed
 
-- Publish the stable GitHub distribution and submit its signed package to the official JetBrains Marketplace Stable channel for IntelliJ Platform 2026.2/build 262 and compatible JetBrains IDEs with Git and AI Assistant installed; Marketplace review is pending.
+- The stable GitHub ZIP and the signed JetBrains Marketplace package support IntelliJ Platform 2026.2/build 262 and compatible JetBrains IDEs with Git and AI Assistant installed.
 
 ## [v0.1.0-beta.10] - 2026-07-24
 
