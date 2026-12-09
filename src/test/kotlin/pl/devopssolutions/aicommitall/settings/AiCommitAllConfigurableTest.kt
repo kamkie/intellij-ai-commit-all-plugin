@@ -18,6 +18,7 @@ package pl.devopssolutions.aicommitall.settings
 import com.intellij.openapi.options.ConfigurationException
 import java.awt.Container
 import javax.swing.JCheckBox
+import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JSpinner
@@ -28,6 +29,32 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 internal class AiCommitAllConfigurableTest {
+    @Test
+    fun `provider selection displays every label and round trips through apply and reset`() {
+        val settings = AiCommitAllSettings()
+        val configurable = AiCommitAllConfigurable(settings)
+        val providers = configurable.createComponent().providerSelector()
+
+        assertEquals(
+            listOf("Automatic", "Air", "JetBrains AI Assistant", "GitHub Copilot"),
+            (0 until providers.itemCount).map { providers.getItemAt(it).toString() },
+        )
+        assertEquals(CommitMessageProvider.Automatic, providers.selectedItem)
+        providers.selectedItem = CommitMessageProvider.Copilot
+        assertTrue(configurable.isModified())
+        configurable.apply()
+        assertEquals(CommitMessageProvider.Copilot, settings.providerPreference())
+        assertFalse(configurable.isModified())
+
+        providers.selectedItem = CommitMessageProvider.Assistant
+        configurable.reset()
+        assertEquals(CommitMessageProvider.Copilot, providers.selectedItem)
+        assertFalse(configurable.isModified())
+        configurable.disposeUIResources()
+        configurable.reset()
+        assertEquals(CommitMessageProvider.Copilot, configurable.createComponent().providerSelector().selectedItem)
+    }
+
     @Test
     fun `createComponent renders current settings`() {
         val settings = configuredSettings(
@@ -175,8 +202,10 @@ internal class AiCommitAllConfigurableTest {
     fun `apply rejects non-positive timeout without persisting changes`() {
         val settings = AiCommitAllSettings()
         val configurable = AiCommitAllConfigurable(settings)
-        val ui = configurable.createComponent().settingsUi()
+        val panel = configurable.createComponent()
+        val ui = panel.settingsUi()
 
+        panel.providerSelector().selectedItem = CommitMessageProvider.Air
         ui.timeoutMillis = 0
         ui.checkIntervalMillis = 750
         ui.clearCommitMessageBeforeGeneration = false
@@ -186,6 +215,7 @@ internal class AiCommitAllConfigurableTest {
             configurable.apply()
         }
 
+        assertEquals(CommitMessageProvider.Automatic, settings.providerPreference())
         assertEquals(
             AiCommitAllSettings.DEFAULT_TIMEOUT_MILLIS,
             settings.completionOptions().timeout.toMillis(),
@@ -364,6 +394,8 @@ internal class AiCommitAllConfigurableTest {
         .filterIsInstance<JCheckBox>()
         .firstOrNull { checkBox -> checkBox.text == text }
         ?: error("Check box `$text` was not found.")
+
+    private fun Container.providerSelector(): JComboBox<*> = descendants().filterIsInstance<JComboBox<*>>().single()
 
     private fun Container.descendants(): Sequence<java.awt.Component> = sequence {
         for (component in components) {

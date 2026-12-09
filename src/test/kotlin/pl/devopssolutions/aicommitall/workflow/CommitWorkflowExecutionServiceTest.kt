@@ -18,6 +18,8 @@ package pl.devopssolutions.aicommitall.workflow
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import pl.devopssolutions.aicommitall.ai.ActiveCommitMessageUserEditSignal
 import pl.devopssolutions.aicommitall.ai.GeneratedMessageGuard
+import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
+import javax.swing.JTextArea
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -88,7 +90,7 @@ internal class CommitWorkflowExecutionServiceTest {
         )
         val workflowHandler = CapturingCommitWorkflowHandler()
 
-        val result = service.executeCommit(workflowHandler)
+        val result = service.executeCommit(workflowHandler, JTextArea("generated subject").guardGeneratedText())
 
         val started = result.asStarted()
         assertFalse(started.completion.isDone)
@@ -288,7 +290,11 @@ internal class CommitWorkflowExecutionServiceTest {
             commitAndPushEnabled = true,
         )
 
-        val result = service.executeCommitAndPush(workflowHandler)
+        val result = service.executeCommitAndPush(
+            workflowHandler,
+            selection = GitChangeSelection(emptyList()),
+            guard = JTextArea("generated subject").guardGeneratedText(),
+        )
 
         val started = result.asStarted()
         assertFalse(started.completion.isDone)

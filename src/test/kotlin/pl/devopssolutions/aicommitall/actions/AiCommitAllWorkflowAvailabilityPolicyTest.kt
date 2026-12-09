@@ -35,17 +35,23 @@ internal class AiCommitAllWorkflowAvailabilityPolicyTest {
     }
 
     @Test
-    fun `an unavailable registered generator leaves the outgoing push shortcut with the IDE`() {
-        val availability = AiCommitAllWorkflowAvailabilityPolicy.availability(
-            mode = AiCommitAllWorkflowMode.Push,
-            hasCommittableContent = false,
-            providerAvailable = { false },
-            requireProviderForShortcut = true,
-            canExecuteCommit = { false },
-            canExecuteCommitAndPush = { false },
-            hasOutgoingCommitsToPush = { true },
+    fun `outgoing push shortcut belongs to the plugin only while its provider is available`() {
+        val cases = mapOf(
+            false to AiCommitAllWorkflowActionAvailability.Disabled,
+            true to AiCommitAllWorkflowActionAvailability.Enabled,
         )
-        assertEquals(AiCommitAllWorkflowActionAvailability.Disabled, availability)
+        for ((providerAvailable, expected) in cases) {
+            val availability = AiCommitAllWorkflowAvailabilityPolicy.availability(
+                mode = AiCommitAllWorkflowMode.Push,
+                hasCommittableContent = false,
+                providerAvailable = { providerAvailable },
+                requireProviderForShortcut = true,
+                canExecuteCommit = { error("Outgoing commits need no native commit executor") },
+                canExecuteCommitAndPush = { error("Outgoing commits need no native commit-and-push executor") },
+                hasOutgoingCommitsToPush = { true },
+            )
+            assertEquals(expected, availability)
+        }
     }
 
     @Test

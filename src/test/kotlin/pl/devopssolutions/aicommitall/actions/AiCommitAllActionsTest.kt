@@ -29,6 +29,7 @@ import com.intellij.openapi.actionSystem.DataProvider
 import com.intellij.openapi.actionSystem.KeyboardShortcut
 import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.openapi.actionSystem.TimerListener
+import com.intellij.openapi.actionSystem.UpdateSession
 import com.intellij.openapi.application.Application
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.extensions.PluginId
@@ -36,15 +37,31 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.ActionCallback
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
+import com.intellij.openapi.vcs.FilePath
+import com.intellij.openapi.vcs.VcsDataKeys
+import com.intellij.openapi.vcs.changes.LocalChangeList
+import com.intellij.vcs.commit.CommitWorkflowUi
 import org.jetbrains.concurrency.Promise
+import pl.devopssolutions.aicommitall.ai.AiCommitMessageActionDiscoveryService
+import pl.devopssolutions.aicommitall.settings.AiCommitAllConfigurable
+import pl.devopssolutions.aicommitall.settings.AiCommitAllSettings
+import pl.devopssolutions.aicommitall.settings.CommitMessageProvider
+import pl.devopssolutions.aicommitall.vcs.GitChangeSelectionEnvironment
+import pl.devopssolutions.aicommitall.vcs.GitChangeSelectionService
+import pl.devopssolutions.aicommitall.workflow.AiCommitAllWorkflowCoordinator
 import pl.devopssolutions.aicommitall.workflow.AiCommitAllWorkflowMode
 import pl.devopssolutions.aicommitall.workflow.AiCommitAllWorkflowResult
+import pl.devopssolutions.aicommitall.workflow.AiCommitAllWorkflowStopReason
+import pl.devopssolutions.aicommitall.workflow.AiCommitAllWorkflowStopReporter
+import pl.devopssolutions.aicommitall.workflow.CapturingCommitWorkflowHandler
+import pl.devopssolutions.aicommitall.workflow.CommitWorkflowExecutionService
 import java.awt.Component
 import java.awt.event.InputEvent
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import java.lang.reflect.Proxy
 import java.util.concurrent.CompletableFuture
+import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JPanel
 import kotlin.test.Test
@@ -54,7 +71,105 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-internal class AiCommitAllActionsTest {
+internal class AiCommitAllProjectActionsTest : AiCommitAllActionsFixture() {
+    @Test
+    fun `project starter stops when the Commit window loses its handler or UI before dispatch`() {
+        val services = mutableMapOf<Class<*>, Any>()
+        val project = testProject(services)
+        services[AiCommitAllWorkflowCoordinator::class.java] = AiCommitAllWorkflowCoordinator(project)
+        services[AiCommitAllWorkflowStopReporter::class.java] = AiCommitAllWorkflowStopReporter(project)
+        val incompleteContexts = listOf(
+            mapOf(VcsDataKeys.COMMIT_WORKFLOW_HANDLER.name to CapturingCommitWorkflowHandler()),
+            mapOf(VcsDataKeys.COMMIT_WORKFLOW_UI.name to testInterface<CommitWorkflowUi>()),
+        )
+        for (context in incompleteContexts) {
+            val dataContext = DataContext(context::get)
+            val availability = ProjectAiCommitAllWorkflowAvailabilityProvider().availability(
+                project,
+                AiCommitAllWorkflowMode.Push,
+                dataContext,
+            )
+            assertEquals(AiCommitAllWorkflowActionAvailability.Hidden, availability)
+            val result = ProjectAiCommitAllWorkflowStarter.start(
+                project,
+                AiCommitAllWorkflowMode.Push,
+                dataContext,
+                inputEvent = null,
+            )
+            assertEquals(
+                AiCommitAllWorkflowResult.Stopped(AiCommitAllWorkflowStopReason.MissingWorkflow),
+                result.join(),
+            )
+        }
+    }
+
+    @Test
+    fun `toolbar uses the selected provider presentation to enable a staged commit`() {
+        val settings = AiCommitAllSettings()
+        val copilot = object : AnAction() {
+            override fun actionPerformed(event: AnActionEvent) = Unit
+        }
+        val copilotId = requireNotNull(CommitMessageProvider.Copilot.actionId)
+        val providerActions = TestActionManager(mapOf(copilotId to copilot))
+        val services = mapOf(
+            AiCommitAllSettings::class.java to settings,
+            AiCommitMessageActionDiscoveryService::class.java to AiCommitMessageActionDiscoveryService(),
+            ActionManager::class.java to providerActions,
+        )
+        withDataManagerApplication(ComponentDataManager(), services) {
+            val configurable = AiCommitAllConfigurable()
+            val provider = configurable.createComponent().components.filterIsInstance<JComboBox<*>>().single()
+            provider.selectedItem = CommitMessageProvider.Copilot
+            configurable.apply()
+            configurable.disposeUIResources()
+            val projectServices = mutableMapOf<Class<*>, Any>()
+            val project = testProject(projectServices)
+            projectServices[GitChangeSelectionService::class.java] = GitChangeSelectionService(
+                project,
+                SingleStagedFile(),
+            )
+            projectServices[CommitWorkflowExecutionService::class.java] = CommitWorkflowExecutionService()
+            val values = mapOf(
+                CommonDataKeys.PROJECT.name to project,
+                VcsDataKeys.COMMIT_WORKFLOW_HANDLER.name to CapturingCommitWorkflowHandler(),
+                VcsDataKeys.COMMIT_WORKFLOW_UI.name to testInterface<CommitWorkflowUi>(),
+            )
+            val event = testEvent(DataContext(values::get))
+            val nativePresentation = Presentation().apply { isEnabled = false }
+            event.updateSession = object : UpdateSession {
+                override fun presentation(action: AnAction): Presentation {
+                    assertSame(copilot, action)
+                    return nativePresentation
+                }
+            }
+            val starter = CapturingWorkflowStarter()
+            val action = AiCommitAllThreeSectionAction(
+                workflowStarter = starter,
+                activityProvider = StaticActivityProvider(),
+            )
+
+            action.update(event)
+            assertFalse(event.presentation.isEnabled)
+            action.actionPerformed(event)
+            assertNull(starter.mode)
+
+            nativePresentation.isEnabled = true
+            action.update(event)
+            assertTrue(event.presentation.isEnabled)
+            action.actionPerformed(event)
+            assertEquals(AiCommitAllWorkflowMode.Commit, starter.mode)
+
+            projectServices[GitChangeSelectionService::class.java] = GitChangeSelectionService(
+                project,
+                SingleStagedFile(activeVcs = "Mercurial"),
+            )
+            action.update(event)
+            assertFalse(event.presentation.isVisible)
+        }
+    }
+}
+
+internal class AiCommitAllActionsTest : AiCommitAllActionsFixture() {
     @Test
     fun `ai section starts ai workflow mode`() {
         val starter = CapturingWorkflowStarter()
@@ -557,8 +672,12 @@ internal class AiCommitAllActionsTest {
         assertFalse(event.presentation.isVisible)
         assertFalse(event.presentation.isEnabled)
     }
+}
 
-    private class CapturingWorkflowStarter : AiCommitAllWorkflowStarter {
+internal abstract class AiCommitAllActionsFixture {
+    private val actionManager = TestActionManager()
+
+    protected class CapturingWorkflowStarter : AiCommitAllWorkflowStarter {
         var project: Project? = null
         var mode: AiCommitAllWorkflowMode? = null
         var dataContext: DataContext? = null
@@ -578,7 +697,7 @@ internal class AiCommitAllActionsTest {
         }
     }
 
-    private open class CapturingAvailabilityProvider(
+    protected open class CapturingAvailabilityProvider(
         private val defaultAvailability: AiCommitAllWorkflowActionAvailability =
             AiCommitAllWorkflowActionAvailability.Enabled,
         private val overrides: Map<AiCommitAllWorkflowMode, AiCommitAllWorkflowActionAvailability> = emptyMap(),
@@ -595,12 +714,12 @@ internal class AiCommitAllActionsTest {
         }
     }
 
-    private class StaticAvailabilityProvider(
+    protected class StaticAvailabilityProvider(
         vararg overrides: Pair<AiCommitAllWorkflowMode, AiCommitAllWorkflowActionAvailability>,
         defaultAvailability: AiCommitAllWorkflowActionAvailability = AiCommitAllWorkflowActionAvailability.Enabled,
     ) : CapturingAvailabilityProvider(defaultAvailability, overrides.toMap())
 
-    private class MutableAvailabilityProvider(
+    protected class MutableAvailabilityProvider(
         var availability: AiCommitAllWorkflowActionAvailability,
     ) : AiCommitAllWorkflowAvailabilityProvider {
         val modes = mutableListOf<AiCommitAllWorkflowMode>()
@@ -615,7 +734,7 @@ internal class AiCommitAllActionsTest {
         }
     }
 
-    private class AvailableOnlyForDataContextProvider(
+    protected class AvailableOnlyForDataContextProvider(
         private val availableDataContext: DataContext,
     ) : AiCommitAllWorkflowAvailabilityProvider {
         override fun availability(
@@ -629,21 +748,21 @@ internal class AiCommitAllActionsTest {
         }
     }
 
-    private class StaticActivityProvider(
+    protected class StaticActivityProvider(
         private val runningSection: AiCommitAllControlSection? = null,
     ) : AiCommitAllWorkflowActivityProvider {
         override fun runningSection(project: Project): AiCommitAllControlSection? = runningSection
     }
 
-    private class MutableActivityProvider : AiCommitAllWorkflowActivityProvider {
+    protected class MutableActivityProvider : AiCommitAllWorkflowActivityProvider {
         var runningSection: AiCommitAllControlSection? = null
 
         override fun runningSection(project: Project): AiCommitAllControlSection? = runningSection
     }
 
-    private fun JComponent.asControl(): AiCommitAllThreeSectionControl = this as AiCommitAllThreeSectionControl
+    protected fun JComponent.asControl(): AiCommitAllThreeSectionControl = this as AiCommitAllThreeSectionControl
 
-    private fun testEvent(
+    protected fun testEvent(
         dataContext: DataContext,
         inputEvent: InputEvent? = null,
     ): AnActionEvent = AnActionEvent(
@@ -653,10 +772,10 @@ internal class AiCommitAllActionsTest {
         ActionUiKind.NONE,
         inputEvent,
         0,
-        TestActionManager,
+        actionManager,
     )
 
-    private fun testMouseEvent(
+    protected fun testMouseEvent(
         component: Component,
         xRatio: Double = 0.5,
     ): MouseEvent = MouseEvent(
@@ -671,24 +790,40 @@ internal class AiCommitAllActionsTest {
         MouseEvent.BUTTON1,
     )
 
-    private fun testDataContext(project: Project): DataContext = DataContext { dataId ->
+    protected fun testDataContext(project: Project): DataContext = DataContext { dataId ->
         when (dataId) {
             CommonDataKeys.PROJECT.name -> project
             else -> null
         }
     }
 
-    private fun testProject(): Project = Proxy.newProxyInstance(
-        Project::class.java.classLoader,
-        arrayOf(Project::class.java),
+    protected fun testProject(services: Map<Class<*>, Any> = emptyMap()): Project = testInterface(services)
+
+    protected inner class SingleStagedFile(private val activeVcs: String = "Git") : GitChangeSelectionEnvironment {
+        private val staged = testInterface<FilePath>()
+        override fun activeVcsNames(): List<String> = listOf(activeVcs)
+        override fun changeLists(): List<LocalChangeList> = emptyList()
+        override fun unversionedFiles(): List<FilePath> = emptyList()
+        override fun resolvedConflictPaths(): List<FilePath> = emptyList()
+        override fun stagingAreaPaths(): List<FilePath> = listOf(staged)
+        override fun vcsNameForPath(path: FilePath): String = activeVcs
+        override fun isIgnored(path: FilePath): Boolean = false
+    }
+
+    protected inline fun <reified T : Any> testInterface(
+        services: Map<Class<*>, Any> = emptyMap(),
+    ): T = Proxy.newProxyInstance(
+        T::class.java.classLoader,
+        arrayOf(T::class.java),
     ) { proxy, method, args ->
         when (method.name) {
-            "toString" -> "Test Project"
+            "toString" -> "Test ${T::class.java.simpleName}"
+            "getService" -> services[args?.firstOrNull() as Class<*>]
             "hashCode" -> System.identityHashCode(proxy)
             "equals" -> proxy === args?.firstOrNull()
             else -> method.defaultReturnValue()
         }
-    } as Project
+    } as T
 
     private fun java.lang.reflect.Method.defaultReturnValue(): Any? = when (returnType) {
         java.lang.Boolean.TYPE -> false
@@ -700,17 +835,18 @@ internal class AiCommitAllActionsTest {
         else -> null
     }
 
-    private fun withDataManagerApplication(
+    protected fun withDataManagerApplication(
         dataManager: ComponentDataManager,
+        services: Map<Class<*>, Any> = emptyMap(),
         block: () -> Unit,
     ) {
-        if (ApplicationManager.getApplication() != null) {
+        if (services.isEmpty() && ApplicationManager.getApplication() != null) {
             block()
             return
         }
 
         val disposable = Disposer.newDisposable("AI Commit All action test application")
-        ApplicationManager.setApplication(testApplication(dataManager), disposable)
+        ApplicationManager.setApplication(testApplication(dataManager, services), disposable)
         try {
             block()
         } finally {
@@ -719,7 +855,7 @@ internal class AiCommitAllActionsTest {
     }
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-    private class ComponentDataManager : com.intellij.ide.DataManager() {
+    protected class ComponentDataManager : com.intellij.ide.DataManager() {
         val contexts = mutableMapOf<Component, DataContext>()
         val queuedContexts = mutableMapOf<Component, MutableList<DataContext>>()
         val requestedComponents = mutableListOf<Component>()
@@ -772,21 +908,18 @@ internal class AiCommitAllActionsTest {
         ): T? = null
     }
 
-    private fun testApplication(dataManager: ComponentDataManager): Application = Proxy.newProxyInstance(
+    private fun testApplication(
+        dataManager: ComponentDataManager,
+        services: Map<Class<*>, Any>,
+    ): Application = Proxy.newProxyInstance(
         Application::class.java.classLoader,
         arrayOf(Application::class.java),
     ) { _, method, arguments ->
         when (method.name) {
-            "getService" -> when (arguments?.firstOrNull()) {
+            "getService", "getServiceIfCreated" -> when (val type = arguments?.firstOrNull()) {
                 com.intellij.ide.DataManager::class.java -> dataManager
-                ActionManager::class.java -> TestActionManager
-                else -> null
-            }
-
-            "getServiceIfCreated" -> when (arguments?.firstOrNull()) {
-                com.intellij.ide.DataManager::class.java -> dataManager
-                ActionManager::class.java -> TestActionManager
-                else -> null
+                ActionManager::class.java -> services[type] ?: actionManager
+                else -> services[type as? Class<*>]
             }
 
             "isUnitTestMode",
@@ -804,7 +937,7 @@ internal class AiCommitAllActionsTest {
     } as Application
 
     @Suppress("OVERRIDE_DEPRECATION")
-    private object TestActionManager : ActionManager() {
+    protected class TestActionManager(private val actions: Map<String, AnAction> = emptyMap()) : ActionManager() {
         override fun createActionPopupMenu(
             place: String,
             group: ActionGroup,
@@ -816,7 +949,7 @@ internal class AiCommitAllActionsTest {
             horizontal: Boolean,
         ): ActionToolbar = error("Not needed for action routing tests.")
 
-        override fun getAction(actionId: String): AnAction? = null
+        override fun getAction(actionId: String): AnAction? = actions[actionId]
 
         override fun getId(action: AnAction): String? = null
 

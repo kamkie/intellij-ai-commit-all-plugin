@@ -95,6 +95,30 @@ internal class CommitWorkflowSelectionServiceTest {
     }
 
     @Test
+    fun `a workflow lacking native inclusion methods stops before exposing unversioned content for generation`() {
+        val unversioned = TestFilePath("/repo/new-file.txt")
+        val selection = GitChangeSelection(emptyList(), unversionedFiles = listOf(unversioned))
+        val service = CommitWorkflowSelectionService(
+            project = testProject(),
+            dependencies = CommitWorkflowSelectionDependencies(
+                selectionSource = { CapturingSelectionSource(selection = selection) },
+                changeLists = { emptyList() },
+                defaultChangeList = { TestChangeList("Default", emptyList()) },
+                activateWorkflowUi = { true },
+            ),
+        )
+
+        val result = service.prepareAllFilesSelection(UnsupportedCommitWorkflowHandler, testProxy())
+
+        assertEquals(
+            CommitWorkflowSelectionResult.UnsupportedWorkflow(
+                "The active commit workflow does not expose compatible inclusion-state methods.",
+            ),
+            result,
+        )
+    }
+
+    @Test
     fun `tracked changes without owning changelist stop as unsupported workflow`() {
         val trackedChange = modification("/repo/src/App.kt")
         val service = service(

@@ -20,11 +20,20 @@ import com.intellij.vcs.commit.AmendCommitHandler
 import com.intellij.vcs.commit.CommitExecutorListener
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowHandlerState
+import pl.devopssolutions.aicommitall.ai.ActiveCommitMessageUserEditSignal
+import pl.devopssolutions.aicommitall.ai.GeneratedMessageGuard
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushDecision
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushPlan
 import pl.devopssolutions.aicommitall.vcs.SafeImmediatePushSupport
 import java.util.concurrent.CompletableFuture
+import javax.swing.JTextArea
+
+internal fun JTextArea.guardGeneratedText(): GeneratedMessageGuard = GeneratedMessageGuard(
+    readMessage = this::getText,
+    message = text,
+    edits = ActiveCommitMessageUserEditSignal.NotEdited,
+)
 
 internal class CapturingScheduler : CommitWorkflowExecutionScheduler {
     private val actions = mutableListOf<() -> Unit>()

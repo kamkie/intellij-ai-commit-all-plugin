@@ -20,11 +20,14 @@ import com.intellij.openapi.vcs.FilePath
 import com.intellij.openapi.vcs.VcsDataKeys
 import com.intellij.vcs.commit.CommitWorkflowHandler
 import com.intellij.vcs.commit.CommitWorkflowUi
+import pl.devopssolutions.aicommitall.ai.ActiveCommitMessageUserEditSignal
 import pl.devopssolutions.aicommitall.ai.AiGenerationActivityPhase
 import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionEvidence
 import pl.devopssolutions.aicommitall.ai.AiGenerationCompletionResult
+import pl.devopssolutions.aicommitall.ai.GeneratedMessageChangedException
 import pl.devopssolutions.aicommitall.ai.GeneratedMessageGuard
 import pl.devopssolutions.aicommitall.vcs.GitChangeSelection
+import pl.devopssolutions.aicommitall.vcs.GitVcsSupportStatus
 import java.awt.event.InputEvent
 import java.lang.reflect.Proxy
 import java.time.Duration
@@ -37,7 +40,74 @@ import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-internal class AiCommitAllWorkflowRunnerTest {
+internal class AiCommitAllWorkflowDispatchTest : AiCommitAllWorkflowRunnerFixture() {
+    @Test
+    fun `changes to workflow or VCS context during preparation stop before sending changes to a provider`() {
+        val unsupported = CommitWorkflowSelectionResult.UnsupportedVcs(GitVcsSupportStatus.UnsupportedNoGitVcs)
+        val cases = mapOf(
+            CommitWorkflowSelectionResult.MissingWorkflow to AiCommitAllWorkflowStopReason.MissingWorkflow,
+            unsupported to AiCommitAllWorkflowStopReason.UnsupportedVcs,
+        )
+        for ((selection, reason) in cases) {
+            val dependencies = CapturingWorkflowDependencies(selectionResult = selection)
+            val result = runner(dependencies).start(AiCommitAllWorkflowMode.Push, testDataContext()).join()
+            assertEquals(AiCommitAllWorkflowResult.Stopped(reason), result)
+            assertEquals(listOf("readiness", "prepare", "stop:${reason.name}"), dependencies.events)
+        }
+    }
+
+    @Test
+    fun `a missing native workflow after generation reports a stop and releases the activity`() {
+        val dependencies = CapturingWorkflowDependencies(pushResult = CommitWorkflowExecutionResult.MissingWorkflow)
+        val result = runner(dependencies).start(AiCommitAllWorkflowMode.Push, testDataContext()).join()
+
+        assertEquals(AiCommitAllWorkflowResult.Stopped(AiCommitAllWorkflowStopReason.MissingWorkflow), result)
+        assertEquals(listOf("readiness", "prepare", "ai:Ai", "push", "stop:MissingWorkflow"), dependencies.events)
+        assertEquals(1, dependencies.activityFinishCount)
+    }
+
+    @Test
+    fun `the edit listener stays attached until commit or push reports a late edit`() {
+        for (mode in listOf(AiCommitAllWorkflowMode.Commit, AiCommitAllWorkflowMode.Push)) {
+            var closed = false
+            val edits = object : ActiveCommitMessageUserEditSignal {
+                override fun isUserEdited(): Boolean = false
+
+                override fun close() {
+                    closed = true
+                }
+            }
+            val guard = GeneratedMessageGuard({ "generated" }, "generated", edits)
+            val execution = CompletableFuture<Unit>()
+            val dependencies = CapturingWorkflowDependencies(
+                aiCompletion = CompletableFuture.completedFuture(
+                    AiGenerationCompletionResult.Completed(
+                        originalMessage = "",
+                        generatedMessage = "generated",
+                        evidence = AiGenerationCompletionEvidence.ActionNoLongerRunningAndMessageChanged,
+                        guard = guard,
+                    ),
+                ),
+                commitResult = CommitWorkflowExecutionResult.Started(execution),
+                pushResult = CommitWorkflowExecutionResult.Started(execution),
+            )
+            val result = runner(dependencies).start(mode, testDataContext())
+            assertSame(guard, dependencies.executionGuard)
+            assertFalse(closed)
+
+            val edit = GeneratedMessageChangedException()
+            val failure = if (mode == AiCommitAllWorkflowMode.Commit) edit else CompletionException(edit)
+            execution.completeExceptionally(failure)
+
+            val reason = AiCommitAllWorkflowStopReason.UserEditedMessage
+            assertEquals(AiCommitAllWorkflowResult.Stopped(reason), result.join())
+            assertEquals(1, dependencies.events.count { it == "stop:${reason.name}" })
+            assertTrue(closed)
+        }
+    }
+}
+
+internal class AiCommitAllWorkflowRunnerTest : AiCommitAllWorkflowRunnerFixture() {
     @Test
     fun `applies commit ui handoff before invoking AI on the same EDT turn`() {
         val dependencies = CapturingWorkflowDependencies(recordCommitUiHandoff = true)
@@ -735,8 +805,10 @@ internal class AiCommitAllWorkflowRunnerTest {
             restartMode = AiCommitAllWorkflowMode.Push,
         )
     }
+}
 
-    private class CapturingWorkflowDependencies(
+internal abstract class AiCommitAllWorkflowRunnerFixture {
+    protected class CapturingWorkflowDependencies(
         val selection: GitChangeSelection = GitChangeSelection(emptyList()),
         private val aiCompletion: CompletableFuture<AiGenerationCompletionResult> =
             CompletableFuture.completedFuture(completedAiGeneration()),
@@ -774,6 +846,7 @@ internal class AiCommitAllWorkflowRunnerTest {
         var commitCallCount = 0
         var pushCallCount = 0
         var pushOnlyCallCount = 0
+        var executionGuard: GeneratedMessageGuard? = null
         var pushedSelection: GitChangeSelection? = null
         val activityStarts = mutableListOf<AiGenerationActivityPhase>()
         val activityPhases = mutableListOf<AiGenerationActivityPhase>()
@@ -841,6 +914,7 @@ internal class AiCommitAllWorkflowRunnerTest {
             guard: GeneratedMessageGuard?,
         ): CommitWorkflowExecutionResult {
             events += "commit"
+            executionGuard = guard
             commitCallCount++
             if (commitResultQueue.isNotEmpty()) {
                 lastCommitResult = commitResultQueue.removeFirst()
@@ -855,6 +929,7 @@ internal class AiCommitAllWorkflowRunnerTest {
             onPushStarted: () -> Unit,
         ): CommitWorkflowExecutionResult {
             events += "push"
+            executionGuard = guard
             pushCallCount++
             pushedSelection = selection
             this.onPushStarted = onPushStarted
@@ -883,13 +958,13 @@ internal class AiCommitAllWorkflowRunnerTest {
         }
     }
 
-    private companion object {
-        private fun runner(dependencies: CapturingWorkflowDependencies): AiCommitAllWorkflowRunner {
+    protected companion object {
+        fun runner(dependencies: CapturingWorkflowDependencies): AiCommitAllWorkflowRunner {
             val scheduler = ImmediateWorkflowScheduler
             return AiCommitAllWorkflowRunner(dependencies, scheduler)
         }
 
-        private fun assertExceptionalWorkflowClosesAndCanRestart(
+        fun assertExceptionalWorkflowClosesAndCanRestart(
             dependencies: CapturingWorkflowDependencies,
             mode: AiCommitAllWorkflowMode,
             expectedFailure: RuntimeException,
@@ -913,19 +988,19 @@ internal class AiCommitAllWorkflowRunnerTest {
             assertTrue(dependencies.activityStarts.size >= 2)
         }
 
-        private fun failedUnitFuture(failure: RuntimeException): CompletableFuture<Unit> {
+        fun failedUnitFuture(failure: RuntimeException): CompletableFuture<Unit> {
             val future = CompletableFuture<Unit>()
             future.completeExceptionally(failure)
             return future
         }
 
-        private fun completedAiGeneration(): AiGenerationCompletionResult = AiGenerationCompletionResult.Completed(
+        fun completedAiGeneration(): AiGenerationCompletionResult = AiGenerationCompletionResult.Completed(
             originalMessage = "",
             generatedMessage = "Generated commit message",
             evidence = AiGenerationCompletionEvidence.ActionNoLongerRunningAndMessageChanged,
         )
 
-        private fun testDataContext(
+        fun testDataContext(
             workflowHandler: CommitWorkflowHandler = testProxy(),
             workflowUi: CommitWorkflowUi = testProxy(),
         ): DataContext {
@@ -936,7 +1011,7 @@ internal class AiCommitAllWorkflowRunnerTest {
             return DataContext { dataId -> data[dataId] }
         }
 
-        private inline fun <reified T : Any> testProxy(): T = Proxy.newProxyInstance(
+        inline fun <reified T : Any> testProxy(): T = Proxy.newProxyInstance(
             T::class.java.classLoader,
             arrayOf(T::class.java),
         ) { proxy, method, args ->
@@ -979,7 +1054,7 @@ internal class AiCommitAllWorkflowRunnerTest {
         override fun <T> supplyEdt(action: () -> T): CompletableFuture<T> = completedFrom(action)
     }
 
-    private class CapturingWorkflowScheduler : AiCommitAllWorkflowScheduler {
+    protected class CapturingWorkflowScheduler : AiCommitAllWorkflowScheduler {
         private val backgroundActions = ArrayDeque<() -> Unit>()
         private val edtActions = ArrayDeque<() -> Unit>()
 
