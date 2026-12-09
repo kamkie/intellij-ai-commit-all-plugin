@@ -1,11 +1,11 @@
 <p>Unreleased changes, not yet included in a Marketplace release.</p>
 <ul>
-    <li>Prefer bundled JetBrains Air for commit messages in IntelliJ IDEA 2026.3. JetBrains AI Assistant and GitHub Copilot are optional, and the provider can be selected in settings.</li>
-    <li>Default Air commit messages to GPT-6 Luna at low effort in Codex, with Haiku or a corresponding inexpensive model in another configured harness when Codex is unavailable.</li>
+    <li>Generate commit messages with bundled JetBrains Air in IntelliJ IDEA 2026.3. Automatic selection falls back to JetBrains AI Assistant and then GitHub Copilot. You can also choose a provider in Settings, including Copilot in free IntelliJ IDEA.</li>
+    <li>Air uses GPT-6 Luna at low effort in Codex by default. When Codex is unavailable, Air uses a configured harness, preferring Haiku in Claude or an advertised low-cost model. Generation preserves your global Air profile.</li>
 </ul>
 <p>v0.1.0 release.</p>
 <ul>
     <li>First stable release of the <code>AI | Commit | Push</code> Git workflow, using JetBrains AI Assistant to generate commit messages and the IDE&#39;s standard commit and push checks.</li>
     <li>Commit and push shortcut integration with a settings opt-out, plus changelist and Git staging-area support.</li>
-    <li>Publish the stable GitHub distribution and submit its signed package to the official JetBrains Marketplace Stable channel for IntelliJ Platform 2026.2/build 262 and compatible JetBrains IDEs with Git and AI Assistant installed; Marketplace review is pending.</li>
+    <li>The stable GitHub ZIP and the signed JetBrains Marketplace package support IntelliJ Platform 2026.2/build 262 and compatible JetBrains IDEs with Git and AI Assistant installed.</li>
 </ul>

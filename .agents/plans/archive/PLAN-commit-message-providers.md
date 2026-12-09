@@ -2,19 +2,21 @@
 
 Plan-ID: PLAN-commit-message-providers
 
-Status: Implemented
+Status: Closed
+
+Close-Reason: Archived
 
 Workers: 1
 
-Filename: `.agents/plans/PLAN-commit-message-providers.md`
+Filename: `.agents/plans/archive/PLAN-commit-message-providers.md`
 
 ## Readiness
 
-- Plan readiness: The maintainer accepted [ADR 0090](../../docs/decisions/adr-0090-use-air-and-optional-commit-message-providers.md) and explicitly approved this plan.
+- Plan readiness: Closed. PR #78 merged the provider implementation into main at `95c660d`. Release validation continues under the v0.2.0 candidate plan.
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-12-08T23:37:26+01:00
 - Open questions: None. Copilot must work on the free IDEA feature set without either JetBrains AI provider.
-- Implementation progress: T1 implemented. Bundled Air generation and cancellation were exercised in IDEA 2026.3.1. The real Git and provider outcomes are recorded below. PR #78 tracks current-head checks and review.
+- Implementation progress: Complete. PR #78 merged the provider implementation into main at `95c660d`. Release validation continues under the v0.2.0 candidate plan.
 
 ## Status History
 
@@ -23,6 +25,7 @@ Filename: `.agents/plans/PLAN-commit-message-providers.md`
 - 2026-12-08T23:37:26+01:00: Draft -> Approved by Kamil Kiewisz <kamkie@outlook.com>; explicitly accepted ADR 0090 and approved the plan.
 - 2026-12-08T23:37:26+01:00: Approved -> In Progress by Codex <codex@openai.com>; dispatched implementation and started validation preparation.
 - 2026-12-09T01:15:15+01:00: In Progress -> Implemented by Codex <codex@openai.com>; the packaged plugin passed live Air Push and cancellation in IDEA 2026.3.1. PR #78 tracks review and current-head checks.
+- 2026-12-09T11:39:22+01:00: Implemented -> Closed by Codex <codex@openai.com>; PR #78 merged the provider implementation into main at `95c660d`. Release validation continues under the v0.2.0 candidate plan.
 
 ## Goal
 
@@ -95,4 +98,4 @@ One implementation worker owns the change and its tests. The orchestrator checks
 ## Long-Run Continuity
 
 - Resume docs reread: `AGENTS.md`, this plan's readiness, packet and result summary, ADR 0090, `.agents/references/execution.md`, `.agents/references/orchestration.md`, `.agents/references/testing.md`, `.agents/references/reviews.md`, and `.gitmessage` before committing.
-- Next action: Use PR #78 to verify the latest review disposition and CI before merge.
+- Next action: None for this archived plan.

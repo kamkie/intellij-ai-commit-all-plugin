@@ -251,8 +251,8 @@ internal class GitHubActionsWorkflowTest {
     fun `gradle configures detekt static analysis reports`() {
         val content = Files.readString(Path.of("build.gradle.kts"))
         val buildLogic = Files.readString(gradleVerificationTask("VerifyDetektBaselineTask.kt"))
-        val detektPluginDeclaration = Regex("id\\(\"dev\\.detekt\"\\) version \"[^\"]+\"")
-        val detektToolVersionDeclaration = Regex("toolVersion = \"[^\"]+\"")
+        val detektPluginDeclaration = Regex("""id\("dev\.detekt"\) version "[^"]+"""")
+        val detektToolVersionDeclaration = Regex("""toolVersion = "[^"]+"""")
 
         assertTrue(
             detektPluginDeclaration.containsMatchIn(content),
@@ -263,7 +263,7 @@ internal class GitHubActionsWorkflowTest {
             "The Detekt runtime version must stay pinned instead of drifting with plugin defaults.",
         )
         assertTrue(
-            content.contains("source.setFrom(\"src/main/kotlin\", \"src/test/kotlin\")"),
+            content.contains("""source.setFrom("src/main/kotlin", "src/test/kotlin")"""),
             "Detekt must analyze production and test Kotlin sources explicitly.",
         )
         assertTrue(

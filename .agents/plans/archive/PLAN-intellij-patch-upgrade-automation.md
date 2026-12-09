@@ -2,19 +2,21 @@
 
 Plan-ID: PLAN-intellij-patch-upgrade-automation
 
-Status: Implemented
+Status: Closed
+
+Close-Reason: Released
 
 Workers: 2 (parallel, tasks: T1-version-contract, T2-license-restart-patch-awareness; then T3-patch-update-command sequential)
 
-Filename: `.agents/plans/PLAN-intellij-patch-upgrade-automation.md`
+Filename: `.agents/plans/archive/PLAN-intellij-patch-upgrade-automation.md`
 
 ## Readiness
 
-- Plan readiness: Implemented and validated; ready for maintainer review and publication.
+- Plan readiness: Closed. PR #49 merged the patch upgrade tooling at `0501e79`, which is included in v0.1.0.
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-08-17T10:52:34+02:00
 - Open questions: None.
-- Implementation progress: Complete. T1, T2, T3, and the T1 recovery are committed and reconciled.
+- Implementation progress: Complete. PR #49 merged the patch upgrade tooling at `0501e79`, which is included in v0.1.0.
 
 ## Status History
 
@@ -22,6 +24,7 @@ Filename: `.agents/plans/PLAN-intellij-patch-upgrade-automation.md`
 - 2026-08-17T10:52:34+02:00: Draft -> Approved by Kamil Kiewisz <kamkie@outlook.com>; explicit user approval recorded.
 - 2026-08-17T10:52:55+02:00: Approved -> In Progress by Codex <codex@openai.com>; implementation started after verifying PR #48 and worker readiness.
 - 2026-08-17T11:46:00+02:00: In Progress -> Implemented by Codex <codex@openai.com>; all task commits, recovery validation, Plugin Verifier, and PyCharm smoke checks passed.
+- 2026-12-09T11:39:22+01:00: Implemented -> Closed by Codex <codex@openai.com>; PR #49 merged the patch upgrade tooling at `0501e79`, which is included in v0.1.0.
 
 ## Goal
 
@@ -284,7 +287,7 @@ Result summary:
 - Orchestrator reconciliation state: Complete; scopes, commits, metadata, durable smoke evidence, and final full test result verified.
 - Changelog, docs, spec, task, or plan updates: `CONTRIBUTING.md` and `.agents/references/testing.md` updated; public README/spec/support/changelog not applicable because plugin behavior is unchanged.
 - Blockers or open questions: None.
-- Next action: Maintainer review, then optional explicit GitHub publication.
+- Next action: None for this archived plan.
 - Context handoff notes: Preserve the distinction between patch coordinates and the manually approved release line.
 
 ## Execution Graph

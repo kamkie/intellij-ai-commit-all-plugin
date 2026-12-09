@@ -2,19 +2,21 @@
 
 Plan-ID: PLAN-transitive-build-dependency-remediation
 
-Status: Implemented
+Status: Closed
+
+Close-Reason: Released
 
 Workers: 1
 
-Filename: `.agents/plans/PLAN-transitive-build-dependency-remediation.md`
+Filename: `.agents/plans/archive/PLAN-transitive-build-dependency-remediation.md`
 
 ## Readiness
 
-- Plan readiness: Implemented; task validation and branch dependency submission passed.
+- Plan readiness: Closed. PR #42 merged the constraints at `1536736`, included in v0.1.0. The v0.2.0 candidate report reconciles the December default-branch dependency snapshot and tracks the updated dependencies.
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-07-30T20:39:23+02:00
 - Open questions: None.
-- Implementation progress: Complete in task commit `ceb4c04`; post-merge default-branch alert reconciliation remains.
+- Implementation progress: Complete. PR #42 merged the constraints at `1536736`, included in v0.1.0. The v0.2.0 candidate report reconciles the December default-branch dependency snapshot and tracks the updated dependencies.
 
 ## Status History
 
@@ -24,6 +26,7 @@ Filename: `.agents/plans/PLAN-transitive-build-dependency-remediation.md`
 - 2026-07-30T21:17:23+02:00: In Progress -> Blocked by Codex <codex@openai.com>; repeated full IntelliJ UI validation failed on unrelated, nondeterministic JetBrains theme and Windows workspace-cache infrastructure races.
 - 2026-07-30T21:30:08+02:00: Blocked -> In Progress by Kamil Kiewisz <kamkie@outlook.com>; the maintainer authorized stable release-line matching instead of mutable patch-version hardcoding and resumed autonomous execution.
 - 2026-07-30T22:44:16+02:00: In Progress -> Implemented by Codex <codex@openai.com>; dependency, packaging, full Gradle, IU/PY/WS UI, documentation, and branch dependency-submission validation passed on the committed task result.
+- 2026-12-09T11:39:22+01:00: Implemented -> Closed by Codex <codex@openai.com>; PR #42 merged the constraints at `1536736`, included in v0.1.0. The v0.2.0 candidate report reconciles the December default-branch dependency snapshot and tracks the updated dependencies.
 
 ## Goal
 
@@ -150,7 +153,7 @@ Write scope:
 - `build.gradle.kts`
 - `gradle.properties`
 - `src/integrationTest/kotlin/pl/devopssolutions/aicommitall/integration/ReleaseMatrixUiHarnessTest.kt`
-- `.agents/plans/PLAN-transitive-build-dependency-remediation.md`
+- `.agents/plans/archive/PLAN-transitive-build-dependency-remediation.md`
 - `.agents/plans/README.md`
 
 Dependencies:
@@ -234,7 +237,7 @@ Result summary:
 - Orchestrator reconciliation state: Complete; task result and external branch snapshot verified.
 - Changelog, docs, spec, task, or plan updates: Build configuration, version properties, and this plan evidence only; changelog, public docs, specification, and tasks are not affected.
 - Blockers or open questions: None.
-- Next action: Review and merge PR #42, then inspect default-branch dependency submission and remaining alerts.
+- Next action: None for this archived plan.
 - Context handoff notes: Preserve upstream-only settings-plugin alerts rather than filtering or dismissing them; avoid hardcoding mutable patch details in future release-line handling.
 
 ## Execution Graph

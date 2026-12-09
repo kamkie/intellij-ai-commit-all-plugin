@@ -15,9 +15,9 @@ import java.util.Locale
 plugins {
     kotlin("jvm") version "2.4.21"
     jacoco
-    id("dev.detekt") version "2.0.0-alpha.6"
-    id("com.diffplug.spotless") version "8.11.0"
-    id("com.palantir.git-version") version "5.1.0"
+    id("dev.detekt") version "2.0.0-alpha.7"
+    id("com.diffplug.spotless") version "8.12.0"
+    id("com.palantir.git-version") version "5.2.0"
     id("com.adarshr.test-logger") version "4.0.0"
     id("org.jetbrains.intellij.platform")
 }
@@ -125,8 +125,13 @@ val integrationTestSourceSet = sourceSets.create("integrationTest") {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
 }
+// Both the custom harness and the IntelliJ plugin's testUi source set resolve IDE Starter.
+val starterLibraryVersions = configurations.dependencyScope("starterLibraryVersions").get()
 val integrationTestImplementation by configurations.getting {
-    extendsFrom(configurations.testImplementation.get())
+    extendsFrom(configurations.testImplementation.get(), starterLibraryVersions)
+}
+configurations.named("testUiImplementation") {
+    extendsFrom(starterLibraryVersions)
 }
 val integrationTestCompileOnly by configurations.getting {
     extendsFrom(configurations.testCompileOnly.get())
@@ -134,11 +139,13 @@ val integrationTestCompileOnly by configurations.getting {
 val integrationTestRuntimeOnly by configurations.getting {
     extendsFrom(configurations.testRuntimeOnly.get())
 }
-val integrationTestNettyVersion = providers.gradleProperty("integrationTestNettyVersion")
-val integrationTestJackson2Version = providers.gradleProperty("integrationTestJackson2Version")
-val integrationTestJackson3Version = providers.gradleProperty("integrationTestJackson3Version")
-val integrationTestOpenTelemetryVersion = providers.gradleProperty("integrationTestOpenTelemetryVersion")
-val integrationTestLz4Version = providers.gradleProperty("integrationTestLz4Version")
+val starterNettyVersion = providers.gradleProperty("starterNettyVersion")
+val jackson2Version = providers.gradleProperty("jackson2Version")
+val starterJackson3Version = providers.gradleProperty("starterJackson3Version")
+val starterOpenTelemetryVersion = providers.gradleProperty("starterOpenTelemetryVersion")
+val starterLz4Version = providers.gradleProperty("starterLz4Version")
+val starterBouncyCastleVersion = providers.gradleProperty("starterBouncyCastleVersion")
+val starterGuavaVersion = providers.gradleProperty("starterGuavaVersion")
 
 dependencies {
     intellijPlatform {
@@ -167,11 +174,11 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation("org.objenesis:objenesis:${providers.gradleProperty("objenesisVersion").get()}")
     integrationTestImplementation(kotlin("test"))
-    integrationTestImplementation(platform("io.netty:netty-bom:${integrationTestNettyVersion.get()}"))
-    integrationTestImplementation(platform("com.fasterxml.jackson:jackson-bom:${integrationTestJackson2Version.get()}"))
-    integrationTestImplementation(platform("tools.jackson:jackson-bom:${integrationTestJackson3Version.get()}"))
-    integrationTestImplementation(
-        platform("io.opentelemetry:opentelemetry-bom:${integrationTestOpenTelemetryVersion.get()}"),
+    starterLibraryVersions(platform("io.netty:netty-bom:${starterNettyVersion.get()}"))
+    starterLibraryVersions(platform("com.fasterxml.jackson:jackson-bom:${jackson2Version.get()}"))
+    starterLibraryVersions(platform("tools.jackson:jackson-bom:${starterJackson3Version.get()}"))
+    starterLibraryVersions(
+        platform("io.opentelemetry:opentelemetry-bom:${starterOpenTelemetryVersion.get()}"),
     )
     integrationTestImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     integrationTestImplementation("org.kodein.di:kodein-di-jvm:7.33.0")
@@ -179,7 +186,10 @@ dependencies {
     integrationTestRuntimeOnly("org.jetbrains.teamcity:serviceMessages:2024.07")
 
     constraints {
-        integrationTestImplementation("at.yawk.lz4:lz4-java:${integrationTestLz4Version.get()}")
+        starterLibraryVersions("org.jsoup:jsoup:${providers.gradleProperty("jsoupVersion").get()}")
+        starterLibraryVersions("org.bouncycastle:bcpkix-jdk18on:${starterBouncyCastleVersion.get()}")
+        starterLibraryVersions("com.google.guava:guava:${starterGuavaVersion.get()}")
+        starterLibraryVersions("at.yawk.lz4:lz4-java:${starterLz4Version.get()}")
     }
 }
 
@@ -195,7 +205,7 @@ java {
 }
 
 detekt {
-    toolVersion = "2.0.0-alpha.3"
+    toolVersion = "2.0.0-alpha.7"
     source.setFrom("src/main/kotlin", "src/test/kotlin")
     baseline = detektBaselineFile.asFile
     basePath.set(projectDir)

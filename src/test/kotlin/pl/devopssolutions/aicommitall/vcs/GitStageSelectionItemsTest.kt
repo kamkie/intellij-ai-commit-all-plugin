@@ -319,7 +319,7 @@ internal class GitStageSelectionItemsTest {
     @Test
     fun `deduplicates committable staging paths by normalized path text`() {
         val slashPath = TestFilePath("/repo/products/idea/plugin/src/Main.kt")
-        val backslashPath = TestFilePath("\\repo\\products\\idea\\plugin\\src\\Main.kt")
+        val backslashPath = TestFilePath("""\repo\products\idea\plugin\src\Main.kt""")
         val state = stageState(
             gitStatus(' ', 'M', slashPath),
             gitStatus(' ', 'M', backslashPath),
@@ -438,7 +438,7 @@ internal class GitStageSelectionItemsTest {
             GitStageSelectionItems.containsAllStagedPaths(
                 state,
                 listOf(
-                    TestFilePath("\\repo-a\\products\\idea\\plugin\\src\\Main.kt"),
+                    TestFilePath("""\repo-a\products\idea\plugin\src\Main.kt"""),
                     TestFilePath("/repo-b/modules/core/src/Main.kt"),
                 ),
             ),

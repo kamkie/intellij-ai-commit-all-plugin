@@ -2,19 +2,21 @@
 
 Plan-ID: PLAN-low-cost-commit-models
 
-Status: Implemented
+Status: Closed
+
+Close-Reason: Archived
 
 Workers: 1
 
-Filename: `.agents/plans/PLAN-low-cost-commit-models.md`
+Filename: `.agents/plans/archive/PLAN-low-cost-commit-models.md`
 
 ## Readiness
 
-- Plan readiness: The maintainer accepted [ADR 0091](../../docs/decisions/adr-0091-default-to-inexpensive-commit-models.md) and approved this plan for PR #78.
+- Plan readiness: Closed. PR #78 merged the model selection changes into main at `95c660d`. Its native Air evidence is preserved below. The v0.2.0 candidate plan owns release validation.
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-12-09T00:45:57+01:00
 - Open questions: None. Air accepts a detached commit profile and uses its original cancellation registry.
-- Implementation progress: T1 is committed. The production plugin selected Luna/Low in a real Air request and preserved the global Automatic profile.
+- Implementation progress: Complete. PR #78 merged the model selection changes into main at `95c660d`. Its native Air evidence is preserved below. The v0.2.0 candidate plan owns release validation.
 
 ## Status History
 
@@ -23,6 +25,7 @@ Filename: `.agents/plans/PLAN-low-cost-commit-models.md`
 - 2026-12-09T00:45:57+01:00: Draft -> Approved by Kamil Kiewisz <kamkie@outlook.com>; explicitly accepted ADR 0091 and approved implementation in PR #78.
 - 2026-12-09T00:45:57+01:00: Approved -> In Progress by Codex <codex@openai.com>; dispatched the implementation packet.
 - 2026-12-09T01:15:15+01:00: In Progress -> Implemented by Codex <codex@openai.com>; the packaged plugin passed live Air Push and cancellation in IDEA 2026.3.1. PR #78 tracks review and current-head checks.
+- 2026-12-09T11:39:22+01:00: Implemented -> Closed by Codex <codex@openai.com>; PR #78 merged the model selection changes into main at `95c660d`. Its native Air evidence is preserved below. The v0.2.0 candidate plan owns release validation.
 
 ## Goal
 
@@ -90,4 +93,4 @@ One implementation worker owns the changes. The coordinator verifies model selec
 ## Long-Run Continuity
 
 - Resume docs reread: `AGENTS.md`, ADRs 0090 and 0091, this plan, its companion provider plan, the current PR head, `.agents/references/execution.md`, `.agents/references/orchestration.md`, `.agents/references/testing.md`, `.agents/references/reviews.md` and `.gitmessage`.
-- Next action: Use PR #78 to verify current-head checks and the model-selection review before merge.
+- Next action: None for this archived plan.

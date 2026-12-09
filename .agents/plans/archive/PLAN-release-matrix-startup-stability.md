@@ -2,20 +2,22 @@
 
 Plan-ID: PLAN-release-matrix-startup-stability
 
-Status: Implemented
+Status: Closed
+
+Close-Reason: Released
 
 Workers: 1
 
-Filename: `.agents/plans/PLAN-release-matrix-startup-stability.md`
+Filename: `.agents/plans/archive/PLAN-release-matrix-startup-stability.md`
 
 ## Readiness
 
-- Plan readiness: Approved for autonomous execution through validation and draft PR delivery.
+- Plan readiness: Closed. The startup validation changes merged at `44a1478` and were included in v0.1.0. Its dated release report records the tagged matrix outcome.
 - Approved by: Kamil Kiewisz <kamkie@outlook.com>
 - Approved at: 2026-10-05T12:48:37+02:00
 - Open questions: None; the bounded IU empty-project proof passed with unchanged licensing and explicit frame reuse.
-- Implementation progress: Registration correction `4fa7575` passed nine focused contracts, compilation, formatting, detekt, independent review, five targeted Linux proofs, the full 62-test matrix, and all automatic GitHub Actions checks. Draft PR 61 is delivered. Final documentation reconciliation and current-head checks follow. Codecov's external project check reports a one-line UI coverage drop; unit coverage is identical to main and its patch check passes.
-- Governing decision: [ADR 0089](../../docs/decisions/adr-0089-advance-minimum-intellij-platform-to-2026-2.md). The change preserves supported products, validation expectations, and plugin behavior; no new ADR is proposed.
+- Implementation progress: Complete. The startup validation changes merged at `44a1478` and were included in v0.1.0. Its dated release report records the tagged matrix outcome.
+- Governing decision: [ADR 0089](../../../docs/decisions/adr-0089-advance-minimum-intellij-platform-to-2026-2.md). The change preserves supported products, validation expectations, and plugin behavior; no new ADR is proposed.
 
 ## Status History
 
@@ -25,6 +27,7 @@ Filename: `.agents/plans/PLAN-release-matrix-startup-stability.md`
 - 2026-10-05T15:16:01+02:00: In Progress -> Implemented by Codex <codex@openai.com>; T1 implementation, local proofs, cross-product validation, and independent review complete; draft PR delivery follows.
 - 2026-10-05T15:24:00+02:00: Implemented -> In Progress by Codex <codex@openai.com>; automatic PR CI on the same source exposed a PyCharm project-activity cancellation during bootstrap closure; reopen T1 for deterministic startup synchronization and validation.
 - 2026-10-05T16:14:15+02:00: In Progress -> Implemented by Codex <codex@openai.com>; precise registration gate, independent-probe validation, final full matrix, and automatic GitHub Actions checks passed on `4fa7575`.
+- 2026-12-09T11:39:22+01:00: Implemented -> Closed by Codex <codex@openai.com>; The startup validation changes merged at `44a1478` and were included in v0.1.0. Its dated release report records the tagged matrix outcome.
 
 ## Goal
 
@@ -153,7 +156,7 @@ Result summary:
 - Branch/base: `codex/release-matrix-startup-stability`, initially based on `7f320a1`, with source commit `cf7fab0`, current main `f5c1430` integrated by merge commit `9eaeff0`, bootstrap correction `0ce19a3`, plan record `34d8104`, and registration correction `4fa7575`.
 - Linux state: Task-created image `aicommitall-startup-stability-validation:local` and volume `aicommitall-startup-validation-20261005`; workspaces `/validation/workspaces/baseline` and `/validation/workspaces/no-project-proof`. Reuse the resolved dependency cache serially; do not run separate container PID namespaces against it concurrently.
 - Evidence state: Managed-job logs preserve each exact command and result; use the running worker's latest result and targeted managed-job records before restarting validation.
-- Next action: Finish documentation reconciliation and final-head verification for draft [PR 61](https://github.com/kamkie/intellij-ai-commit-all-plugin/pull/61), then clean task-created validation resources. The [automatic cancellation failure](https://github.com/kamkie/intellij-ai-commit-all-plugin/actions/runs/37313493849) and all success evidence are retained. Merge and deployment remain outside the grant.
+- Next action: None for this archived plan.
 
 ## Execution Graph
 

@@ -1,10 +1,7 @@
 # Support
 
-This project's first stable IntelliJ Platform plugin, `v0.1.0`, is available on
-[GitHub](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0)
-and was submitted to the Marketplace Stable channel on 2026-10-05 as update
-`1187809`. JetBrains review is pending; no approved public Marketplace release
-is available yet.
+Install the stable `v0.1.0` release from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all) or [GitHub Releases](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0).
+Marketplace lists the signed Stable package as [update 1187809](https://plugins.jetbrains.com/plugin/34800-ai-commit-all/versions).
 
 For user-facing problem paths and FAQ entries, see
 [Troubleshooting And FAQ](troubleshooting.md). This page owns support status,
@@ -13,19 +10,12 @@ it does not repeat the troubleshooting FAQ.
 
 ## Current Support Status
 
-- Support is best-effort until the first official JetBrains Marketplace release.
-- Latest release tag: `v0.1.0`, published on GitHub after passing main and tagged
-  validation; the signed package is under review in the default Stable
-  Marketplace channel as update `1187809`.
-- Earlier beta tag: `v0.1.0-beta.10`, submitted to the Marketplace beta channel
-  on 2026-10-05 and under review.
-- Current `main` branch state: AI Commit All workflow implementation and release
-  automation are present; the stable GitHub release is published and Marketplace
-  approval is pending.
+- Support is best-effort.
+- The latest stable release is `v0.1.0`. The [v0.2.0 candidate](validation/reports/2026-12-09-v0.2.0-candidate.md) is in preparation.
 - Current IntelliJ Platform target: `2026.2`, build branch `262`.
 - Current IDE scope: JetBrains IDEs with the VCS Commit tool window and
   compatible commit workflow APIs. The release verifier gate covers IntelliJ
-  IDEA, PyCharm, and WebStorm `2026.2`.
+  IDEA, PyCharm, and WebStorm `2026.2`, plus IDEA `2026.3.1` for the development version.
 - PyCharm 2026.2 is published and its local verifier and UI lanes pass. Its
   required lane remains part of the full release-readiness matrix.
 - Current VCS scope: Git only, including multiple Git roots.
@@ -33,7 +23,7 @@ it does not repeat the troubleshooting FAQ.
 - Release validation checklist execution remains required before release-readiness claims for
   final control rendering, staging-area modes, shortcut takeover, AI Assistant
   unavailable states, and full commit/push UI behavior.
-  For this release the maintainer directed use of the existing automated IDE
+  For v0.1.0 the maintainer directed use of the existing automated IDE
   harness without Computer Use testing. The report records that route,
   historical real-AI evidence, and the remaining manual coverage limits;
   `T-VAL-024` remains open.

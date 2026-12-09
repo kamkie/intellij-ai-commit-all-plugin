@@ -33,7 +33,7 @@ internal class GitStagingAreaSelectionCollectorTest {
     fun `collects distinct committable git paths from staging tracker state`() {
         val root = LightVirtualFile("repo")
         val modified = TestFilePath("/repo/src/Main.kt")
-        val duplicateModified = TestFilePath("\\repo\\src\\Main.kt")
+        val duplicateModified = TestFilePath("""\repo\src\Main.kt""")
         val untracked = TestFilePath("/repo/src/New.kt")
         val ignoredByFilter = TestFilePath("/repo/build/output.txt")
         val state = GitStageTracker.State(

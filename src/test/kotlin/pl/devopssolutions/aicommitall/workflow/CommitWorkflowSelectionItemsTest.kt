@@ -147,6 +147,20 @@ internal class CommitWorkflowSelectionItemsTest {
         )
     }
 
+    @Test
+    fun `selected paths retain the original path of a tracked deletion and the new path of an addition`() {
+        val removed = TestFilePath("/repo/removed.txt")
+        val added = TestFilePath("/repo/added.txt")
+        val selection = GitChangeSelection(
+            trackedChanges = listOf(
+                Change(TestContentRevision(removed), null, FileStatus.DELETED),
+                Change(null, TestContentRevision(added), FileStatus.ADDED),
+            ),
+        )
+
+        assertEquals(listOf(removed, added), CommitWorkflowSelectionItems.selectedPaths(selection))
+    }
+
     private fun modification(path: String): Change {
         val filePath = TestFilePath(path)
         return Change(TestContentRevision(filePath), TestContentRevision(filePath), FileStatus.MODIFIED)

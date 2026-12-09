@@ -48,4 +48,4 @@ Inheriting the coding model needs no additional integration but can use high rea
 
 ## More Information
 
-[Implementation plan](../../.agents/plans/PLAN-low-cost-commit-models.md)
+[Implementation plan](../../.agents/plans/archive/PLAN-low-cost-commit-models.md)
