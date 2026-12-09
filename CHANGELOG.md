@@ -15,10 +15,6 @@ This changelog records plugin source and runtime behavior changes, public plugin
 - Generate commit messages with bundled JetBrains Air in IntelliJ IDEA 2026.3. Automatic selection falls back to JetBrains AI Assistant and then GitHub Copilot. You can also choose a provider in Settings, including Copilot in free IntelliJ IDEA.
 - Air uses GPT-6 Luna at low effort in Codex by default. When Codex is unavailable, Air uses a configured harness, preferring Haiku in Claude or an advertised low-cost model. Generation preserves your global Air profile.
 
-### Security
-
-- Updated Gradle, its build plugins, and the libraries used to test IDE integration. The plugin distribution contains only the AI Commit All JAR.
-
 ## [v0.1.0] - 2026-10-05
 
 ### Added

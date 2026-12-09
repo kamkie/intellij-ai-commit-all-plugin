@@ -1,7 +1,7 @@
 # Support
 
 Install the stable `v0.1.0` release from [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34800-ai-commit-all) or [GitHub Releases](https://github.com/kamkie/intellij-ai-commit-all-plugin/releases/tag/v0.1.0).
-Marketplace lists the signed Stable package as [update 1187809](https://plugins.jetbrains.com/api/updates/1187809).
+Marketplace lists the signed Stable package as [update 1187809](https://plugins.jetbrains.com/plugin/34800-ai-commit-all/versions).
 
 For user-facing problem paths and FAQ entries, see
 [Troubleshooting And FAQ](troubleshooting.md). This page owns support status,

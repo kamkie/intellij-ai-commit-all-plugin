@@ -144,6 +144,8 @@ val jackson2Version = providers.gradleProperty("jackson2Version")
 val starterJackson3Version = providers.gradleProperty("starterJackson3Version")
 val starterOpenTelemetryVersion = providers.gradleProperty("starterOpenTelemetryVersion")
 val starterLz4Version = providers.gradleProperty("starterLz4Version")
+val starterBouncyCastleVersion = providers.gradleProperty("starterBouncyCastleVersion")
+val starterGuavaVersion = providers.gradleProperty("starterGuavaVersion")
 
 dependencies {
     intellijPlatform {
@@ -185,8 +187,8 @@ dependencies {
 
     constraints {
         starterLibraryVersions("org.jsoup:jsoup:${providers.gradleProperty("jsoupVersion").get()}")
-        starterLibraryVersions("org.bouncycastle:bcpkix-jdk18on:1.87")
-        starterLibraryVersions("com.google.guava:guava:33.8.0-jre")
+        starterLibraryVersions("org.bouncycastle:bcpkix-jdk18on:${starterBouncyCastleVersion.get()}")
+        starterLibraryVersions("com.google.guava:guava:${starterGuavaVersion.get()}")
         starterLibraryVersions("at.yawk.lz4:lz4-java:${starterLz4Version.get()}")
     }
 }

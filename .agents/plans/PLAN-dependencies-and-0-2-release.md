@@ -98,10 +98,9 @@ Result summary:
 ```mermaid
 flowchart TD
     O1["O1[code]<br/>Verify baseline and approval"]
-    W1["W1[code]<br/>T1: Update and verify dependencies"]
-    W2["W1[code]<br/>T2: Prepare and inspect candidate"]
+    W1["W1[code]<br/>T1: Update and verify dependencies<br/>then T2: Prepare and inspect candidate"]
     O2["O2[review]<br/>Check CI, PR and release evidence"]
-    O1 --> W1 --> W2 --> O2
+    O1 --> W1 --> O2
 ```
 
 ## Execution Model
