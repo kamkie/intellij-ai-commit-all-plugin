@@ -15,7 +15,7 @@ import java.util.Locale
 plugins {
     kotlin("jvm") version "2.4.21"
     jacoco
-    id("dev.detekt") version "2.0.0-alpha.7"
+    id("dev.detekt") version "2.0.0-alpha.8"
     id("com.diffplug.spotless") version "8.12.0"
     id("com.palantir.git-version") version "5.2.0"
     id("com.adarshr.test-logger") version "4.0.0"
