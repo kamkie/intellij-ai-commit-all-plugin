@@ -205,7 +205,6 @@ java {
 }
 
 detekt {
-    toolVersion = "2.0.0-alpha.7"
     source.setFrom("src/main/kotlin", "src/test/kotlin")
     baseline = detektBaselineFile.asFile
     basePath.set(projectDir)
